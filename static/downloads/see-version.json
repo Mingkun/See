@@ -1,1 +1,1 @@
-{"versionCode":203,"versionName":"3.92","size":2142498,"md5":"1559223fe73587ba2e85705ab4ce7b8c","note":"使用时间线修复：连续勾选设备时旧的响应不再覆盖，行数始终等于当前勾选；已不在近 48h 列表的旧设备改为保留空行并可在下拉里取消（不再静默少一台）","apkUrl":"https://5130599.best/see/downloads/see-android-v3.92.apk"}
+{"versionCode":204,"versionName":"3.93","size":2142966,"md5":"40e90eb0334d9013a500d30bd4c8664c","note":"Windows 终端改用「10 分钟无突发=无人在用」口径（单次下行<100KB 视为心跳/同步），手机设备判定逻辑不变；含 3.92 时间线设备丢失修复","apkUrl":"https://5130599.best/see/downloads/see-android-v3.93.apk"}

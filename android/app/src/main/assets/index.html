@@ -2084,6 +2084,12 @@ function anSceneRender(j){
   } else {
     var cl = anSceneClass(s);
     var vd = anSceneVerdict(s, cl);
+    if (ugBurstDev(j)){
+      // 常在线终端：最近 10 分钟有没有内容消费突发，只看这一条
+      vd = (s.mxd >= UG_BURST_MIN)
+        ? { c: 'c-busy', t: '人在使用（有内容消费）', d: '最近 10 分钟出现过单次下行 ≥100KB 的突发。' }
+        : { c: 'c-idle', t: '无人在用（10 分钟无突发）', d: '常在线终端不按静默判：这 10 分钟只有心跳/同步流量，没有内容消费。' };
+    }
     html = '<div class="scn-top"><span class="scn-lab">最近 10 分钟</span>' +
       '<span class="scn-val ' + cl.c + '">' + cl.t + '</span></div>' +
       '<div class="scn-ev">操作判定：<span class="' + vd.c + '">' + vd.t + '</span><span class="c-muted"> · ' + vd.d + '</span></div>' +
@@ -2101,7 +2107,18 @@ function anSceneRender(j){
 var UG = { devs: [], win: 24, last: null, inited: false, grid: null, geom: null, seq: 0, orphans: [] };
 var UG_COLORS = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 function ugMsg(t){ var e = document.getElementById('ugSub'); if (e) e.textContent = t; }
-function ugVerdict(b){
+/* 常在线终端（Windows PC）：不适用「静默法」——它 24 小时都有心跳/同步流量。
+   改用内容消费口径：10 分钟窗口内没有单次下行 ≥100KB（≈80 Kbps 峰值）的突发 = 无人在用。
+   只作用于名称含 Windows 的终端，手机等其它设备的判定逻辑完全不变。 */
+var UG_BURST_MIN = 100000;
+function ugBurstDev(d){ return /windows/i.test(String(d && (d.name || d.ip || d.key) || '')); }
+function ugVerdict(b, burst){
+  if (burst){
+    if (!b || !b[0]) return { t: '无数据', used: 0 };
+    return (b[9] || 0) >= UG_BURST_MIN
+      ? { t: '有内容消费（10 分钟内出现下行突发）', used: 1 }
+      : { t: '无人在用（10 分钟无突发 · 常在线终端）', used: 0 };
+  }
   // b = [n, medU, medD, ratio, q, cv, upSmall, bytes, mt, maxD]，阈值同 anSceneVerdict
   // 小包是「人的签名」但必须有内容消费（下行中位≥3K 或单次下行≥300KB）：
   // 游戏挂机/长连接保活也有周期小包，但没有内容（实测原神界面挂机 maxD 123K、真人拿起 731K）
@@ -2349,10 +2366,10 @@ function ugRender(j){
     var yc = padT + r * rh + rh / 2;
     p.push('<rect x="2" y="' + (yc - chip / 2).toFixed(1) + '" width="' + chip + '" height="' + chip + '" rx="1.5" fill="' + col + '"/>');
     p.push('<text x="' + (chip + 6) + '" y="' + (yc + lf / 2 - 1).toFixed(1) + '" font-size="' + lf + '" fill="#1f2630">' + esc(nm) + '</text>');
-    var row2 = [];
+    var row2 = [], burstDev = ugBurstDev(d);
     for (var c = 0; c < nb; c++){
       var b = (d.bk || [])[c];
-      var v = ugVerdict(b);
+      var v = ugVerdict(b, burstDev);
       row2.push({ b: b, v: v, t0: frm + c * 600 });
       var x0 = padL + c * bw, w2 = Math.max(bw - 0.4, 0.8);
       var fill = !b ? '#eef2f7' : (v.used ? col : '#c3ccd8');
