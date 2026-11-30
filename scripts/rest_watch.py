@@ -7,8 +7,9 @@
 - 休息启动：最近 10 个完整分钟全部无繁忙，且其中 >=5 分钟「在线低位」或「夜间离线」
   （夜间离线=23:00-08:59 设备不在网上、且其他设备仍在采样=采集器活着；白天出门离线不报）
   （启动时间=往前回溯最近一个繁忙分钟的后一分钟，最多回看 12 小时）
-- 休息中设备离线不误判结束；结束=自上次检查(含10分钟重叠)以来出现 >=3 个繁忙分钟
-  （结束时间=该窗口内第一个繁忙分钟；孤立 1-2 分钟的抖动不触发）
+- 结束=休息期间出现 >=3 个繁忙分钟的簇（结束时间=簇内第一分钟；孤立 1-2 分钟抖动不触发）
+  或 白天(09:00-22:59)连续离线 >=60 分钟且采集器仍活着（人带手机出门），
+  结束时间=最后一次在线分钟；夜间关机/飞行模式不算结束
 设备按「名字」跟踪：同一台设备 DHCP 换 IP 时自动并入（devkey=IP 会变，名字不变）
 状态文件 data/rest-watch-state.json：{devkey, name, resting, since, checked_at}
 输出一行 JSON：{action: start|stop|none, message, state, checked_at}
@@ -33,6 +34,7 @@ START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器�
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
 OFFLINE_NIGHT = (23, 9)  # 离线视同休息的夜间窗口（本地小时：23:00-08:59；白天出门不算）
 LOOKBACK = 12 * 3600  # 启动时间回溯上限
+OFFLINE_END_MIN = 60  # 白天连续离线 >=60 分钟 = 带手机离开局域网（结束休息）
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 
 
@@ -149,6 +151,19 @@ def main() -> int:
             message = (f"⏰ 休息监控：{name} 于 {fmt_hm(end)} 结束休息"
                        f"（本次休息 {dur}）")
             resting = False
+        else:
+            # 白天长时间离线：人起床带手机出门，WiFi 上再也看不到繁忙分钟。
+            # 夜间离线（关机/飞行模式）继续算休息，不做结束。
+            last_on = max((m for m, v in rows.items() if v[1]), default=0)
+            if last_on and not night(m0):
+                off_min = (m0 - last_on) // 60
+                alive = sum(1 for m in range(m0 - 900, m0, 60) if m in other_minutes) >= 10
+                if off_min >= OFFLINE_END_MIN and alive and last_on >= since + 1800:
+                    dur = fmt_dur(last_on - since) if since else "?"
+                    action = "stop"
+                    message = (f"⏰ 休息监控：{name} 于 {fmt_hm(last_on)} 结束休息"
+                               f"（设备离开局域网，本次休息 {dur}）")
+                    resting = False
 
     new_state = {"devkey": devkey, "name": name, "resting": resting,
                  "since": since if resting else 0, "checked_at": now}
