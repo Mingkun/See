@@ -1,1 +1,1 @@
-{"versionCode":204,"versionName":"3.93","size":2142966,"md5":"40e90eb0334d9013a500d30bd4c8664c","note":"Windows 终端改用「10 分钟无突发=无人在用」口径（单次下行<100KB 视为心跳/同步），手机设备判定逻辑不变；含 3.92 时间线设备丢失修复","apkUrl":"https://5130599.best/see/downloads/see-android-v3.93.apk"}
+{"versionCode": 205, "versionName": "3.94", "size": 2143298, "md5": "70f61294b7b34de67ca85840c2775cd6", "note": "空闲判定一终端一策略：常在线终端突发阈值按设备逐台配置（UG_POLICY）；Windows 11 按近24h实测校准（背景92%采样<5K/10s、活动突发≥100KB，维持100KB）；手机等其它设备判定不变", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.94.apk"}

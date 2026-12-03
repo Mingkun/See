@@ -2084,10 +2084,11 @@ function anSceneRender(j){
   } else {
     var cl = anSceneClass(s);
     var vd = anSceneVerdict(s, cl);
-    if (ugBurstDev(j)){
-      // 常在线终端：最近 10 分钟有没有内容消费突发，只看这一条
-      vd = (s.mxd >= UG_BURST_MIN)
-        ? { c: 'c-busy', t: '人在使用（有内容消费）', d: '最近 10 分钟出现过单次下行 ≥100KB 的突发。' }
+    var bmin = ugBurstMin(j);
+    if (bmin){
+      // 常在线终端：最近 10 分钟有没有内容消费突发，只看这一条（阈值一终端一策略）
+      vd = (s.mxd >= bmin)
+        ? { c: 'c-busy', t: '人在使用（有内容消费）', d: '最近 10 分钟出现过单次下行 ≥' + fmtBytes(bmin) + ' 的突发。' }
         : { c: 'c-idle', t: '无人在用（10 分钟无突发）', d: '常在线终端不按静默判：这 10 分钟只有心跳/同步流量，没有内容消费。' };
     }
     html = '<div class="scn-top"><span class="scn-lab">最近 10 分钟</span>' +
@@ -2108,14 +2109,27 @@ var UG = { devs: [], win: 24, last: null, inited: false, grid: null, geom: null,
 var UG_COLORS = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 function ugMsg(t){ var e = document.getElementById('ugSub'); if (e) e.textContent = t; }
 /* 常在线终端（Windows PC）：不适用「静默法」——它 24 小时都有心跳/同步流量。
-   改用内容消费口径：10 分钟窗口内没有单次下行 ≥100KB（≈80 Kbps 峰值）的突发 = 无人在用。
-   只作用于名称含 Windows 的终端，手机等其它设备的判定逻辑完全不变。 */
-var UG_BURST_MIN = 100000;
-function ugBurstDev(d){ return /windows/i.test(String(d && (d.name || d.ip || d.key) || '')); }
-function ugVerdict(b, burst){
-  if (burst){
+   改用内容消费口径：10 分钟窗口内没有单次下行 ≥阈值的突发 = 无人在用。
+   一终端一策略：阈值（字节/10 秒采样）按设备名逐台配置，按序取第一个命中的；
+   未列出的 Windows 走默认项；手机等其它设备返回 0，判定逻辑完全不变。
+   Windows 11：12-03 按近 24h 实测校准——背景 92% 采样 <5K/10s，活动突发集中在 ≥100KB，
+   降门槛到 50K/20K 只增加零星噪声桶，维持 100KB。
+   Windows 10：11-29 实测同口径（背景心跳 <5K/10s，人在用的突发 ≥100KB）。 */
+var UG_POLICY = [
+  { match: /^windows 11/i, burst: 100000 },
+  { match: /^windows 10/i, burst: 100000 },
+  { match: /windows/i, burst: 100000 }
+];
+function ugBurstMin(d){
+  var nm = String(d && (d.name || d.ip || d.key) || '');
+  for (var i = 0; i < UG_POLICY.length; i++)
+    if (UG_POLICY[i].match.test(nm)) return UG_POLICY[i].burst;
+  return 0;
+}
+function ugVerdict(b, bmin){
+  if (bmin){
     if (!b || !b[0]) return { t: '无数据', used: 0 };
-    return (b[9] || 0) >= UG_BURST_MIN
+    return (b[9] || 0) >= bmin
       ? { t: '有内容消费（10 分钟内出现下行突发）', used: 1 }
       : { t: '无人在用（10 分钟无突发 · 常在线终端）', used: 0 };
   }
@@ -2366,10 +2380,10 @@ function ugRender(j){
     var yc = padT + r * rh + rh / 2;
     p.push('<rect x="2" y="' + (yc - chip / 2).toFixed(1) + '" width="' + chip + '" height="' + chip + '" rx="1.5" fill="' + col + '"/>');
     p.push('<text x="' + (chip + 6) + '" y="' + (yc + lf / 2 - 1).toFixed(1) + '" font-size="' + lf + '" fill="#1f2630">' + esc(nm) + '</text>');
-    var row2 = [], burstDev = ugBurstDev(d);
+    var row2 = [], bmin = ugBurstMin(d);
     for (var c = 0; c < nb; c++){
       var b = (d.bk || [])[c];
-      var v = ugVerdict(b, burstDev);
+      var v = ugVerdict(b, bmin);
       row2.push({ b: b, v: v, t0: frm + c * 600 });
       var x0 = padL + c * bw, w2 = Math.max(bw - 0.4, 0.8);
       var fill = !b ? '#eef2f7' : (v.used ? col : '#c3ccd8');
