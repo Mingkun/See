@@ -12,6 +12,7 @@
   结束时间=最后一次在线分钟；夜间关机/飞行模式不算结束
 设备按「名字」跟踪：同一台设备 DHCP 换 IP 时自动并入（devkey=IP 会变，名字不变）
 状态文件 data/rest-watch-state.json：{devkey, name, resting, since, checked_at}
+起止消息附带时间线选中列表里其它设备的忙闲（全部空闲=🟢，任一在使用=🟡）。
 输出一行 JSON：{action: start|stop|none, message, state, checked_at}
 测试：--now <epoch> --state-file <path>（不影响生产状态文件）
 """
@@ -36,6 +37,9 @@ OFFLINE_NIGHT = (23, 9)  # 离线视同休息的夜间窗口（本地小时：23
 LOOKBACK = 12 * 3600  # 启动时间回溯上限
 OFFLINE_END_MIN = 60  # 白天连续离线 >=60 分钟 = 带手机离开局域网（结束休息）
 TZ = datetime.timezone(datetime.timedelta(hours=8))
+UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他设备忙闲从这里取）
+GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
+OTHERS_WIN = 600  # 其他设备忙闲回看窗口（秒）：与时间线 10 分钟桶一致
 
 
 def fmt_hm(ts: int) -> str:
@@ -46,6 +50,58 @@ def fmt_dur(sec: float) -> str:
     m = int(sec // 60)
     h, m = divmod(m, 60)
     return (f"{h} 小时 {m} 分钟" if h else f"{m} 分钟")
+
+
+def others_status(now: int, exclude: set) -> str:
+    """时间线选中列表里其它设备的忙闲摘要（10 分钟窗口，原始采样口径，同时间线判定）。
+
+    - Windows* / 电脑：突发口径，窗口内任一采样下行 ≥ 阈值（100KB / 20KB）
+    - 其它设备（iPad、手机等）：任一分钟峰值 ≥ BUSY（与休息判定同一条繁忙线）
+    - 窗口内无采样（离线）视为空闲；全部空闲=绿灯，任一在使用=黄灯
+    """
+    try:
+        devs = (json.load(open(UGDEVS_FILE, encoding="utf-8")) or {}).get("ugDevs") or []
+    except Exception:
+        return ""
+    devs = [str(d) for d in devs if d and str(d) not in exclude]
+    if not devs:
+        return ""
+    try:
+        names_ov = json.load(open(GW_NAMES_FILE, encoding="utf-8")) or {}
+    except Exception:
+        names_ov = {}
+    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
+    busy = []
+    for dk in devs:
+        rows = conn.execute(
+            "SELECT ts, name, up, down FROM gw_samples"
+            " WHERE devkey=? AND ts>? AND ts<=? AND present=1 ORDER BY ts",
+            (dk, now - OTHERS_WIN, now)).fetchall()
+        if not rows:
+            continue
+        nm = str(names_ov.get(dk) or rows[-1][1] or dk)
+        if nm.lower().startswith("windows"):
+            th = 100000
+        elif nm.startswith("电脑"):
+            th = 20000
+        else:
+            th = 0
+        if th:
+            hit = any((r[3] or 0) >= th for r in rows)
+        else:
+            mins = {}
+            for r in rows:
+                m = (r[0] // 60) * 60
+                v = (r[2] or 0) + (r[3] or 0)
+                if v > mins.get(m, 0):
+                    mins[m] = v
+            hit = any(v >= BUSY for v in mins.values())
+        if hit:
+            busy.append(nm)
+    conn.close()
+    if not busy:
+        return "其他设备：🟢 全部空闲"
+    return "其他设备：🟡 " + "、".join(dict.fromkeys(busy)) + " 使用中"
 
 
 def main() -> int:
@@ -164,6 +220,11 @@ def main() -> int:
                     message = (f"⏰ 休息监控：{name} 于 {fmt_hm(last_on)} 结束休息"
                                f"（设备离开局域网，本次休息 {dur}）")
                     resting = False
+
+    if action != "none":
+        suffix = others_status(now, dks)
+        if suffix:
+            message += "｜" + suffix
 
     new_state = {"devkey": devkey, "name": name, "resting": resting,
                  "since": since if resting else 0, "checked_at": now}
