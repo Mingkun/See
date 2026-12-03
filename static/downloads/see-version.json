@@ -1,1 +1,1 @@
-{"versionCode": 205, "versionName": "3.94", "size": 2143298, "md5": "70f61294b7b34de67ca85840c2775cd6", "note": "空闲判定一终端一策略：常在线终端突发阈值按设备逐台配置（UG_POLICY）；Windows 11 按近24h实测校准（背景92%采样<5K/10s、活动突发≥100KB，维持100KB）；手机等其它设备判定不变", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.94.apk"}
+{"versionCode": 206, "versionName": "3.95", "size": 2143522, "md5": "63dc96eccf69d2e8db647bf6dda90c0b", "note": "电脑纳入一终端一策略突发口径（阈值20KB）：实测底噪全天均匀、单次下行峰值16.5KB、零个≥20K样本，20KB之上只有真实内容消费会触发；Windows 两台回归一致", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.95.apk"}

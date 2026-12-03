@@ -118,7 +118,7 @@ class SeeServer(private val ctx: Context, private val scanner: Scanner, private 
             online = scanner.devices.values.count { it.online }
         }
         val o = JSONObject()
-        o.put("ok", true); o.put("mode", "observer"); o.put("iface", "wifi"); o.put("ver", "3.94"); o.put("vercode", 205)
+        o.put("ok", true); o.put("mode", "observer"); o.put("iface", "wifi"); o.put("ver", "3.95"); o.put("vercode", 206)
         o.put("subnet", scanner.subnet); o.put("ip", phoneIp)
         o.put("wifi", wifiInfo())
         o.put("uptime", System.currentTimeMillis() / 1000 - scanner.startTs)

@@ -2114,10 +2114,14 @@ function ugMsg(t){ var e = document.getElementById('ugSub'); if (e) e.textConten
    未列出的 Windows 走默认项；手机等其它设备返回 0，判定逻辑完全不变。
    Windows 11：12-03 按近 24h 实测校准——背景 92% 采样 <5K/10s，活动突发集中在 ≥100KB，
    降门槛到 50K/20K 只增加零星噪声桶，维持 100KB。
-   Windows 10：11-29 实测同口径（背景心跳 <5K/10s，人在用的突发 ≥100KB）。 */
+   Windows 10：11-29 实测同口径（背景心跳 <5K/10s，人在用的突发 ≥100KB）。
+   电脑：12-03 校准——底噪全天均匀（凌晨与白天同为 8-12% 采样 ≥5K；观测期单次下行峰值
+   16.5KB、全程零个 ≥20K 样本），5-20K 流量是背景不是使用（已知代理使用时段与深夜形态无差）；
+   取 20KB：贴噪声上限之上，真实内容消费（网页/视频/下载）必触发；若日后零星误亮抬到 25-30K。 */
 var UG_POLICY = [
   { match: /^windows 11/i, burst: 100000 },
   { match: /^windows 10/i, burst: 100000 },
+  { match: /^电脑/, burst: 20000 },
   { match: /windows/i, burst: 100000 }
 ];
 function ugBurstMin(d){
