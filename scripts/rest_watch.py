@@ -13,6 +13,8 @@
 设备按「名字」跟踪：同一台设备 DHCP 换 IP 时自动并入（devkey=IP 会变，名字不变）
 状态文件 data/rest-watch-state.json：{devkey, name, resting, since, checked_at}
 起止消息附带时间线选中列表里其它设备的忙闲（全部空闲=🟢，任一在使用=🟡）。
+全员休息：选中列表所有设备全部空闲→发「全员休息」通知（action=allrest 同样推送）；
+全员休息中任一设备转为繁忙→发「全员休息结束」通知。状态字段 all_resting/all_since。
 输出一行 JSON：{action: start|stop|none, message, state, checked_at}
 测试：--now <epoch> --state-file <path>（不影响生产状态文件）
 """
@@ -40,6 +42,7 @@ TZ = datetime.timezone(datetime.timedelta(hours=8))
 UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他设备忙闲从这里取）
 GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
 OTHERS_WIN = 600  # 其他设备忙闲回看窗口（秒）：与时间线 10 分钟桶一致
+HUMAN_RATIO = 0.045  # 「人在用」上行占比线：突发分钟上行合计 < 4.5%×下行合计 = 纯下载/后台（ACK 为主），判闲
 
 
 def fmt_hm(ts: int) -> str:
@@ -52,10 +55,115 @@ def fmt_dur(sec: float) -> str:
     return (f"{h} 小时 {m} 分钟" if h else f"{m} 分钟")
 
 
-def others_status(now: int, exclude: set) -> str:
+def _dev_policy(nm: str):
+    """(阈值, 是否突发口径)：Windows* 100KB / 电脑 20KB 单次下行；其余按分钟峰值 BUSY。"""
+    if str(nm).lower().startswith("windows"):
+        return 100000, True
+    if str(nm).startswith("电脑"):
+        return 20000, True
+    return BUSY, False
+
+
+def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
+    """该设备（同名 devkey 聚合）在 [lo, hi] 窗口内的「人在用」繁忙分钟集合。
+
+    突发设备（Windows/电脑）：分钟内有 ≥阈值 的单次下行突发，且该分钟上行合计
+    ≥ HUMAN_RATIO×下行合计——交互签名。纯下载/后台的 ACK 上行占比实测只有
+    2.1–4.0%（打满宽带下载 17GB 也是这个形态），人操作时 5.3–38%；低于线判闲。
+    其余设备：任一采样 up+down 峰值 ≥ BUSY。
+    """
+    if not keys:
+        return set()
+    marks = ",".join("?" * len(keys))
+    args = list(keys) + [lo, hi]
+    th, burst = _dev_policy(nm)
+    if burst:
+        args += [th, HUMAN_RATIO]
+        rows = conn.execute(
+            f"SELECT (ts/60)*60 m, MAX(down) maxd, SUM(up) su, SUM(down) sd"
+            f" FROM gw_samples WHERE devkey IN ({marks})"
+            f" AND ts>? AND ts<=? AND present=1 GROUP BY m"
+            f" HAVING MAX(down)>=? AND SUM(up)>=?*SUM(down)", args)
+    else:
+        rows = conn.execute(
+            f"SELECT (ts/60)*60 m, MAX(up+down) p FROM gw_samples WHERE devkey IN ({marks})"
+            f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?", args + [BUSY])
+    return {r[0] for r in rows}
+
+
+def _device_groups(conn, now: int, exclude: set):
+    """时间线选中列表展开为 [(显示名, devkey 集合)]（按名字聚合抗换 IP；排除监控目标）。"""
+    try:
+        devs = (json.load(open(UGDEVS_FILE, encoding="utf-8")) or {}).get("ugDevs") or []
+    except Exception:
+        devs = []
+    try:
+        names_ov = json.load(open(GW_NAMES_FILE, encoding="utf-8")) or {}
+    except Exception:
+        names_ov = {}
+    groups, seen = [], set()
+    for dk in [str(d) for d in devs if d]:
+        if dk in exclude or dk in seen:
+            continue
+        row = conn.execute(
+            "SELECT name FROM gw_samples WHERE devkey=? AND ts>? ORDER BY ts DESC LIMIT 1",
+            (dk, now - 7 * 86400)).fetchone()
+        nm = str(names_ov.get(dk) or (row[0] if row else "") or dk)
+        keys = {r[0] for r in conn.execute(
+            "SELECT devkey FROM gw_samples WHERE name=? AND ts>=? GROUP BY devkey",
+            (nm, now - 7 * 86400))}
+        keys.add(dk)
+        seen |= {k for k in keys}
+        groups.append((nm, keys))
+    return groups
+
+
+def all_rest_events(conn, now: int, target_name: str, target_keys: set,
+                    all_resting: bool, all_since: int):
+    """全员休息状态机：全部空闲→启动（回溯最后繁忙分钟）；任一设备繁忙→结束。返回事件文本。"""
+    groups = [(str(target_name), set(target_keys))]
+    groups += _device_groups(conn, now, target_keys)
+    if len(groups) < 2:
+        return [], all_resting, all_since
+    win_lo = now - OTHERS_WIN
+    busy_now = {}
+    for nm, keys in groups:
+        bm = _busy_minutes(conn, nm, keys, win_lo, now)
+        if bm:
+            busy_now[nm] = bm
+    events = []
+    if not all_resting:
+        if busy_now:
+            return [], all_resting, all_since
+        alive = conn.execute(
+            "SELECT COUNT(*) FROM (SELECT DISTINCT (ts/60)*60 FROM gw_samples"
+            " WHERE ts>? AND ts<=?)", (now - 900, now)).fetchone()[0] >= 10
+        if not alive:
+            return [], all_resting, all_since
+        last_busy = 0
+        for nm, keys in groups:
+            bm = _busy_minutes(conn, nm, keys, now - LOOKBACK, now)
+            if bm:
+                last_busy = max(last_busy, max(bm) + 60)
+        all_since = last_busy or win_lo
+        all_resting = True
+        events.append(f"😴 全员休息：选中 {len(groups)} 台设备全部空闲（自 {fmt_hm(all_since)} 起）")
+    else:
+        if busy_now:
+            wake = min(min(v) for v in busy_now.values())
+            woke = "、".join(dict.fromkeys(busy_now.keys()))
+            dur = fmt_dur(wake - all_since) if all_since else "?"
+            events.append(f"⏰ 全员休息结束：{woke} 于 {fmt_hm(wake)} 开始使用"
+                          f"（全员休息 {dur}）")
+            all_resting, all_since = False, 0
+    return events, all_resting, all_since
+
+
+def others_status(conn, now: int, exclude: set) -> str:
     """时间线选中列表里其它设备的忙闲摘要（10 分钟窗口，原始采样口径，同时间线判定）。
 
-    - Windows* / 电脑：突发口径，窗口内任一采样下行 ≥ 阈值（100KB / 20KB）
+    - Windows* / 电脑：突发 + 交互签名（分钟下行突发 ≥100KB/20KB 且上行占比 ≥4.5%；
+      纯下载/后台心跳判闲——人点了下载去睡觉、机器自己跑完也算闲）
     - 其它设备（iPad、手机等）：任一分钟峰值 ≥ BUSY（与休息判定同一条繁忙线）
     - 窗口内无采样（离线）视为空闲；全部空闲=绿灯，任一在使用=黄灯
     """
@@ -70,35 +178,17 @@ def others_status(now: int, exclude: set) -> str:
         names_ov = json.load(open(GW_NAMES_FILE, encoding="utf-8")) or {}
     except Exception:
         names_ov = {}
-    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
     busy = []
     for dk in devs:
-        rows = conn.execute(
-            "SELECT ts, name, up, down FROM gw_samples"
-            " WHERE devkey=? AND ts>? AND ts<=? AND present=1 ORDER BY ts",
-            (dk, now - OTHERS_WIN, now)).fetchall()
-        if not rows:
+        row = conn.execute(
+            "SELECT name FROM gw_samples WHERE devkey=? AND ts>? AND ts<=?"
+            " AND present=1 ORDER BY ts DESC LIMIT 1",
+            (dk, now - OTHERS_WIN, now)).fetchone()
+        if not row:
             continue
-        nm = str(names_ov.get(dk) or rows[-1][1] or dk)
-        if nm.lower().startswith("windows"):
-            th = 100000
-        elif nm.startswith("电脑"):
-            th = 20000
-        else:
-            th = 0
-        if th:
-            hit = any((r[3] or 0) >= th for r in rows)
-        else:
-            mins = {}
-            for r in rows:
-                m = (r[0] // 60) * 60
-                v = (r[2] or 0) + (r[3] or 0)
-                if v > mins.get(m, 0):
-                    mins[m] = v
-            hit = any(v >= BUSY for v in mins.values())
-        if hit:
+        nm = str(names_ov.get(dk) or row[0] or dk)
+        if _busy_minutes(conn, nm, {dk}, now - OTHERS_WIN, now):
             busy.append(nm)
-    conn.close()
     if not busy:
         return "其他设备：🟢 全部空闲"
     return "其他设备：🟡 " + "、".join(dict.fromkeys(busy)) + " 使用中"
@@ -143,7 +233,7 @@ def main() -> int:
         f"SELECT devkey FROM gw_samples WHERE devkey IN ({marks}) AND present=1 "
         f"ORDER BY ts DESC LIMIT 1", (*dks,)).fetchone()
     devkey = last[0] if last else sorted(dks)[0]
-    conn.close()
+    # 连接保持打开：others_status / all_rest_events 还要用，最后统一 close
 
     def verdict(m: int) -> str:
         v = rows.get(m)
@@ -221,12 +311,24 @@ def main() -> int:
                                f"（设备离开局域网，本次休息 {dur}）")
                     resting = False
 
+    messages = []
     if action != "none":
-        suffix = others_status(now, dks)
+        suffix = others_status(conn, now, dks)
         if suffix:
             message += "｜" + suffix
+        messages.append(message)
+    # —— 全员休息：时间线选中列表所有设备（含监控目标）——
+    arev, all_resting, all_since = all_rest_events(
+        conn, now, name, dks,
+        bool(st.get("all_resting")), int(st.get("all_since") or 0))
+    messages += arev
+    message = "\n".join(m for m in messages if m)
+    if arev and action == "none":
+        action = "allrest"
+    conn.close()
 
     new_state = {"devkey": devkey, "name": name, "resting": resting,
+                 "all_resting": all_resting, "all_since": all_since if all_resting else 0,
                  "since": since if resting else 0, "checked_at": now}
     if args.state_file == STATE_FILE:
         try:
