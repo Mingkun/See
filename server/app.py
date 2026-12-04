@@ -1511,8 +1511,10 @@ def api_gw_usegrid():
             upsmall = sum(1 for u in us if 512 < u < 15360)
             ratio = (med_u / med_d) if med_d > 1 else (99.0 if med_u > 1 else 1.0)
             mxd = max(ds)
+            # sumU/sumD：供前端判「人在用」（突发设备的交互签名 = 上行占比 ≥4.5%）
             bk.append([n, round(med_u), round(med_d), round(ratio, 2), round(q, 2),
-                       round(cv, 2), upsmall, round(mt * 10 * n), round(mt), round(mxd)])
+                       round(cv, 2), upsmall, round(mt * 10 * n), round(mt), round(mxd),
+                       round(sum(us)), round(sum(ds))])
         out.append({'key': key, 'name': ov.get(key, names.get(key, '')),
                     'ip': ips.get(key, ''), 'bk': bk})
     return jsonify(ok=True, frm=frm, now=now, step=600, nb=nb, hours=hours, devs=out)

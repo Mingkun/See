@@ -1,1 +1,1 @@
-{"versionCode": 206, "versionName": "3.95", "size": 2143522, "md5": "63dc96eccf69d2e8db647bf6dda90c0b", "note": "电脑纳入一终端一策略突发口径（阈值20KB）：实测底噪全天均匀、单次下行峰值16.5KB、零个≥20K样本，20KB之上只有真实内容消费会触发；Windows 两台回归一致", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.95.apk"}
+{"versionCode": 207, "versionName": "3.96", "size": 2143810, "md5": "a1ae92ecd294dafff442f91a50cfc343", "note": "时间线/场景判定改「人在用」标准：突发桶需同时有下行突发与交互签名（上行占比≥4.5%），纯下载/后台心跳判无人使用（与休息通知同口径）", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.96.apk"}
