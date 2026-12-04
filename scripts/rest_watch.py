@@ -311,20 +311,13 @@ def main() -> int:
                                f"（设备离开局域网，本次休息 {dur}）")
                     resting = False
 
-    messages = []
-    if action != "none":
-        suffix = others_status(conn, now, dks)
-        if suffix:
-            message += "｜" + suffix
-        messages.append(message)
-    # —— 全员休息：时间线选中列表所有设备（含监控目标）——
+    # 单设备起止通报已停用（2026-12-04 用户要求）：状态机照常运行更新 resting/since，
+    # 但不再推送；只保留全员休息通报（action=allrest）
     arev, all_resting, all_since = all_rest_events(
         conn, now, name, dks,
         bool(st.get("all_resting")), int(st.get("all_since") or 0))
-    messages += arev
-    message = "\n".join(m for m in messages if m)
-    if arev and action == "none":
-        action = "allrest"
+    message = "\n".join(m for m in arev if m)
+    action = "allrest" if arev else "none"
     conn.close()
 
     new_state = {"devkey": devkey, "name": name, "resting": resting,
