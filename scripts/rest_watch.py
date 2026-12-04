@@ -43,6 +43,10 @@ UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他�
 GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
 OTHERS_WIN = 600  # 其他设备忙闲回看窗口（秒）：与时间线 10 分钟桶一致
 HUMAN_RATIO = 0.045  # 「人在用」上行占比线：突发分钟上行合计 < 4.5%×下行合计 = 纯下载/后台（ACK 为主），判闲
+INTER_UP = 5000      # 持续交互签名：单分钟上行 ≥5KB（后台心跳通常 <2KB）
+INTER_DOWN = 5000    # 持续交互签名：单分钟下行 ≥5KB（双向同时活跃）
+INTER_RATIO = 0.20   # 持续交互签名：上行占比 ≥20%（游戏/语音/聊天；纯下载 ACK 仅 2-4%）
+INTER_MIN = 6        # 10 分钟窗口内 ≥6 个上述分钟才判「在用」（滤掉单分钟抖动）
 
 
 def fmt_hm(ts: int) -> str:
@@ -78,16 +82,26 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
     args = list(keys) + [lo, hi]
     th, burst = _dev_policy(nm)
     if burst:
-        args += [th, HUMAN_RATIO]
         rows = conn.execute(
             f"SELECT (ts/60)*60 m, MAX(down) maxd, SUM(up) su, SUM(down) sd"
             f" FROM gw_samples WHERE devkey IN ({marks})"
-            f" AND ts>? AND ts<=? AND present=1 GROUP BY m"
-            f" HAVING MAX(down)>=? AND SUM(up)>=?*SUM(down)", args)
-    else:
-        rows = conn.execute(
-            f"SELECT (ts/60)*60 m, MAX(up+down) p FROM gw_samples WHERE devkey IN ({marks})"
-            f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?", args + [BUSY])
+            f" AND ts>? AND ts<=? AND present=1 GROUP BY m", args).fetchall()
+        busy, inter = set(), []
+        for m, maxd, su, sd in rows:
+            su = su or 0
+            sd = sd or 0
+            if maxd >= th and su >= HUMAN_RATIO * max(sd, 1):
+                busy.add(m)
+            elif su >= INTER_UP and sd >= INTER_DOWN and su >= INTER_RATIO * max(sd, 1):
+                inter.append(m)
+        # 低带宽持续交互（游戏/语音/聊天）：双向持续小流量且上行占比高；须足够多分钟才算，
+        # 避免把偶发心跳/单次同步误判成人在用
+        if len(inter) >= INTER_MIN:
+            busy.update(inter)
+        return busy
+    rows = conn.execute(
+        f"SELECT (ts/60)*60 m, MAX(up+down) p FROM gw_samples WHERE devkey IN ({marks})"
+        f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?", args + [BUSY])
     return {r[0] for r in rows}
 
 
@@ -151,6 +165,8 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
     else:
         if busy_now:
             wake = min(min(v) for v in busy_now.values())
+            if all_since and wake < all_since:
+                wake = all_since
             woke = "、".join(dict.fromkeys(busy_now.keys()))
             dur = fmt_dur(wake - all_since) if all_since else "?"
             events.append(f"⏰ 全员休息结束：{woke} 于 {fmt_hm(wake)} 开始使用"

@@ -1,1 +1,1 @@
-{"versionCode": 207, "versionName": "3.96", "size": 2143810, "md5": "a1ae92ecd294dafff442f91a50cfc343", "note": "时间线/场景判定改「人在用」标准：突发桶需同时有下行突发与交互签名（上行占比≥4.5%），纯下载/后台心跳判无人使用（与休息通知同口径）", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.96.apk"}
+{"versionCode": 208, "versionName": "3.97", "size": 2144014, "md5": "433c968054407372ae4e49a9a232e6df", "note": "「人在用」判定新增「持续交互」签名：低带宽双向持续小流量（游戏/语音/聊天）也判有人使用——10 分钟双向各 ≥30KB 且上行占比 ≥20%；纯下载（ACK 2-4%）与后台心跳仍判闲", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.97.apk"}

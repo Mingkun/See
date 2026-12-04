@@ -2089,11 +2089,14 @@ function anSceneRender(j){
     if (bmin){
       // 常在线终端：最近 10 分钟有没有内容消费突发，只看这一条（阈值一终端一策略）
       var human = s.mxd >= bmin && s.sumU >= UG_HUMAN_RATIO * Math.max(s.sumD, 1);
+      var inter = s.sumU >= UG_INTER_UP && s.sumD >= UG_INTER_DOWN && s.sumU >= UG_INTER_RATIO * Math.max(s.sumD, 1);
       vd = human
         ? { c: 'c-busy', t: '人在使用（突发+交互）', d: '10 分钟内有 ≥' + fmtBytes(bmin) + ' 的下行突发且上行占比 ≥4.5%（交互签名）。' }
-        : (s.mxd >= bmin
-          ? { c: 'c-idle', t: '无人使用（仅下载/后台）', d: '有下行突发但上行占比 <4.5%（纯 ACK 形态）：下载或后台任务在跑，人不在。' }
-          : { c: 'c-idle', t: '无人在用（无突发）', d: '常在线终端不按静默判：这 10 分钟只有心跳/同步流量。' });
+        : (inter
+          ? { c: 'c-busy', t: '人在使用（持续交互）', d: '10 分钟双向持续小流量（上行 ≥30KB、下行 ≥30KB、上行占比 ≥20%）：游戏/语音/聊天等低带宽使用。' }
+          : (s.mxd >= bmin
+            ? { c: 'c-idle', t: '无人使用（仅下载/后台）', d: '有下行突发但上行占比 <4.5%（纯 ACK 形态）：下载或后台任务在跑，人不在。' }
+            : { c: 'c-idle', t: '无人在用（无突发）', d: '常在线终端不按静默判：这 10 分钟只有心跳/同步流量。' }));
     }
     html = '<div class="scn-top"><span class="scn-lab">最近 10 分钟</span>' +
       '<span class="scn-val ' + cl.c + '">' + cl.t + '</span></div>' +
@@ -2129,6 +2132,7 @@ var UG_POLICY = [
   { match: /windows/i, burst: 100000 }
 ];
 var UG_HUMAN_RATIO = 0.045;  // 交互签名线：突发桶上行合计 < 4.5%×下行 = 纯下载/后台（ACK 实测 2-4%），判无人
+var UG_INTER_UP = 30000, UG_INTER_DOWN = 30000, UG_INTER_RATIO = 0.20;  // 持续交互（游戏/语音/聊天）：10 分钟桶双向 ≥30KB 且上行占比 ≥20%
 function ugBurstMin(d){
   var nm = String(d && (d.name || d.ip || d.key) || '');
   for (var i = 0; i < UG_POLICY.length; i++)
@@ -2140,11 +2144,14 @@ function ugVerdict(b, bmin){
     if (!b || !b[0]) return { t: '无数据', used: 0 };
     var mxd = b[9] || 0, sumU = b[10] || 0, sumD = b[11] || 0;
     var human = mxd >= bmin && sumU >= UG_HUMAN_RATIO * Math.max(sumD, 1);
+    var inter = sumU >= UG_INTER_UP && sumD >= UG_INTER_DOWN && sumU >= UG_INTER_RATIO * Math.max(sumD, 1);
     return human
       ? { t: '有人使用（突发+交互）', used: 1 }
-      : (mxd >= bmin
-        ? { t: '无人使用（仅下载/后台流量）', used: 0 }
-        : { t: '无人使用（无突发 · 常在线终端）', used: 0 });
+      : (inter
+        ? { t: '有人使用（持续交互：游戏/语音等低带宽）', used: 1 }
+        : (mxd >= bmin
+          ? { t: '无人使用（仅下载/后台流量）', used: 0 }
+          : { t: '无人使用（无突发 · 常在线终端）', used: 0 }));
   }
   // b = [n, medU, medD, ratio, q, cv, upSmall, bytes, mt, maxD, sumU, sumD]，阈值同 anSceneVerdict
   // 小包是「人的签名」但必须有内容消费（下行中位≥3K 或单次下行≥300KB）：
