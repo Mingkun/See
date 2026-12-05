@@ -25,6 +25,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS rest_meta (k TEXT PRIMARY KEY, v TEXT)",
 )
 BACKFILL_KEY = "backfill_v2"
+WIN_BACKFILL_KEY = "win_backfill_v2"
 STEP = 600
 
 
@@ -73,62 +74,39 @@ def backfill(conn: sqlite3.Connection, now: int) -> None:
     conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
                  (BACKFILL_KEY, str(now)))
     conn.commit()
+    _backfill_win(conn, now)
 
 
-def _win_target(conn, now: int):
-    """时间线选中列表里的 Windows 设备（即参与「全员休息」判定的那台）。"""
-    for nm, keys in rw._device_groups(conn, now, set()):
-        if not str(nm).lower().startswith("windows"):
-            continue
-        marks = ",".join("?" * len(keys))
-        row = conn.execute(
-            f"SELECT name FROM gw_samples WHERE devkey IN ({marks}) AND name LIKE 'Windows 11%'"
-            f" AND ts>? ORDER BY ts DESC LIMIT 1", (*keys, now - 7 * 86400)).fetchone()
-        return (str(row[0]) if row else str(nm)), keys
-    return "", set()
-
-
-def _rebuild_win(conn, now: int):
-    """按「全员休息」同一套 busy 判定推算 Windows 休息段（最近 24 小时，每次覆盖）。
-
-    无人使用 >=10 分钟即算一段休息；结束=出现使用分钟。设备关机/离网也算无人使用
-    （对电脑而言关机就是休息），但要求该分钟网关仍在采样（采集器活着）。
-    返回 (显示名, 进行中的 since 或 0)。
-    """
-    nm, keys = _win_target(conn, now)
-    if not keys:
-        return "", 0
+def _backfill_win(conn, now: int) -> None:
+    """Windows 与 iPhone 同一份 rest_watch.evaluate_named 回放（独立标记，只跑一次）。"""
+    row = conn.execute("SELECT v FROM rest_meta WHERE k=?", (WIN_BACKFILL_KEY,)).fetchone()
+    if row:
+        return
     lo = now - 24 * 3600
-    lo_m = (lo // 60) * 60
-    end_m = (now // 60) * 60
-    busy = rw._busy_minutes(conn, nm, keys, lo_m, end_m)
-    alive = {r[0] for r in conn.execute(
-        "SELECT DISTINCT (ts/60)*60 FROM gw_samples WHERE ts>? AND ts<=?",
-        (lo_m, end_m))}
-    segs = []
-    cur = None
-    run = 0
-    for m in range(lo_m, end_m + 1, 60):
-        if m in busy:
-            if cur is not None:
-                segs.append((cur, m))
-                cur = None
-            run = 0
+    # 网关对同一 devkey 交替上报 Windows 10 / Windows 11；优先用 Windows 11
+    st: dict = {}
+    r = conn.execute(
+        "SELECT devkey FROM gw_samples WHERE name LIKE 'Windows 11%' AND ts>?"
+        " ORDER BY ts DESC LIMIT 1", (now - 7 * 86400,)).fetchone()
+    if r:
+        st = {"devkey": r[0]}
+    t = ((lo + STEP - 1) // STEP) * STEP
+    while t <= now:
+        try:
+            st2, trans, note = rw.evaluate_named(conn, t, rw.WIN_NAME, st)
+        except Exception:  # noqa: BLE001
+            t += STEP
             continue
-        if m not in alive and cur is None:
-            run = 0          # 采集器断档不当作设备休息的开始
-            continue
-        run += 1
-        if cur is None and run >= 10:
-            cur = m - (run - 1) * 60
-    if cur is not None:
-        segs.append((cur, 0))
-    conn.execute("DELETE FROM rest_periods WHERE kind='win' AND start_ts>=?",
-                 (lo_m - 600,))
-    for s0, e0 in segs:
-        record(conn, "win", s0, e0)
-    since = segs[-1][0] if segs and segs[-1][1] == 0 else 0
-    return nm, since
+        if not note:
+            for kind, s0, e in trans:
+                record(conn, kind, s0, e)
+            st = st2
+        t += STEP
+    if st.get("resting") and st.get("since"):
+        record(conn, "win", int(st["since"]), 0)
+    conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
+                 (WIN_BACKFILL_KEY, str(now)))
+    conn.commit()
 
 
 def _load_state() -> dict:
@@ -143,9 +121,11 @@ def _load_state() -> dict:
 def _reconcile(conn, state: dict, now: int) -> None:
     """进行中的时段以实时状态文件为准；线上状态否定的尾部回放段一并清掉。"""
     checked = int(state.get("checked_at") or 0)
+    win = state.get("win") if isinstance(state.get("win"), dict) else {}
     for kind, flag, since in (
             ("iphone", state.get("resting"), state.get("since")),
-            ("all", state.get("all_resting"), state.get("all_since"))):
+            ("all", state.get("all_resting"), state.get("all_since")),
+            ("win", win.get("resting"), win.get("since"))):
         conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts=0", (kind,))
         if flag and since:
             conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts>?",
@@ -168,9 +148,10 @@ def stats(days: int = 7, now: int | None = None) -> dict:
     conn = connect()
     try:
         backfill(conn, now)
+        _backfill_win(conn, now)
         state = _load_state()
         _reconcile(conn, state, now)
-        win_name, win_since = _rebuild_win(conn, now)
+        win = state.get("win") if isinstance(state.get("win"), dict) else {}
         day0 = _local_day0(now)
         frm = day0 - (days - 1) * 86400
         rows = conn.execute(
@@ -184,8 +165,8 @@ def stats(days: int = 7, now: int | None = None) -> dict:
              bool(state.get("resting")), int(state.get("since") or 0)),
             ("all", "全员休息", bool(state.get("all_resting")),
              int(state.get("all_since") or 0)),
-            ("win", win_name or "Windows",
-             bool(win_since), int(win_since))):
+            ("win", str(win.get("name") or rw.WIN_NAME),
+             bool(win.get("resting")), int(win.get("since") or 0))):
         periods = []
         for k, s, e in rows:
             if k != kind:

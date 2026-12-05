@@ -32,6 +32,7 @@ DB = ROOT + "/data/see.db"
 STATE_FILE = ROOT + "/data/rest-watch-state.json"
 BUSY = 25000          # 繁忙线（字节/10秒）= 合计峰值 20Kbps
 TARGET_NAME = "iPhone 16 Pro"  # 监控设备名（devkey=IP 会因 DHCP 变化，故按名字跟踪）
+WIN_NAME = "Windows 11"      # 休息页额外统计的设备（与全员休息同一份判定代码）
 START_MIN = 10        # 休息启动：连续静默分钟数（用户 2026-11-26 起改为 10 分钟）
 START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器停报误判）
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
@@ -216,11 +217,22 @@ def others_status(conn, now: int, exclude: set) -> str:
     return "其他设备：🟡 " + "、".join(dict.fromkeys(busy)) + " 使用中"
 
 
+def _portable(name: str) -> bool:
+    """会被带离局域网的设备（手机/平板）：白天长时间离线=人出门=休息结束。
+    台式机/笔记本关机或休眠留在原地，离线仍算休息。"""
+    return not (str(name).lower().startswith("windows") or str(name).startswith("电脑"))
+
+
 def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind: str):
-    """单设备休息状态机（不含全员休息）。返回 (resting, since, trans, devkey, note)。"""
+    """单设备休息状态机——全项目唯一判定（iPhone / Windows / 全员休息都走这里）。
+
+    繁忙 = rest_watch._busy_minutes（含设备类型策略与交互签名），与全线时间线同源。
+    返回 (resting, since, trans, devkey, note)。
+    """
     if not dks:
         return resting, since, [], "", f"未找到设备 {name}"
     marks = ",".join("?" * len(dks))
+    busy = _busy_minutes(conn, name, dks, now - LOOKBACK, now)
     rows = {r[0]: (r[1] or 0, r[2] or 0) for r in conn.execute(
         f"SELECT (ts/60)*60 m, MAX(up+down) peak, MAX(present) pres "
         f"FROM gw_samples WHERE devkey IN ({marks}) AND ts>=? AND ts<=? GROUP BY m",
@@ -235,34 +247,29 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind
         f"ORDER BY ts DESC LIMIT 1", (*dks,)).fetchone()
     devkey = last[0] if last else sorted(dks)[0]
 
-    def verdict(m: int) -> str:
-        v = rows.get(m)
-        if v is None or not v[1]:
-            return "none"
-        return "busy" if v[0] >= BUSY else "low"
-
     def night(m: int) -> bool:
         h = datetime.datetime.fromtimestamp(m, TZ).hour
         return h >= OFFLINE_NIGHT[0] or h < OFFLINE_NIGHT[1]
 
     def qualify(m: int) -> bool:
-        v = verdict(m)
-        if v == "low":
-            return True
-        return v == "none" and night(m) and m in other_minutes
+        if m in busy:
+            return False
+        v = rows.get(m)
+        if v and v[1]:
+            return True                      # 在线且不在用
+        return night(m) and m in other_minutes  # 夜间离线（采集器还活着）
 
     m0 = (now // 60) * 60          # 当前（未完整）分钟
     end_m = m0 - 60                # 最后一个完整分钟
     trans = []
 
     if not resting:
-        # —— 休息启动检测：最近 30 个完整分钟 ——
+        # —— 休息启动：最近 START_MIN 个完整分钟无一分钟在用，且足够多分钟在线低位/夜间离线 ——
         window = [end_m - 60 * i for i in range(START_MIN)]
-        vs = [verdict(m) for m in window]
-        if "busy" not in vs and sum(1 for m in window if qualify(m)) >= START_ONLINE:
+        if not any(m in busy for m in window) and sum(1 for m in window if qualify(m)) >= START_ONLINE:
             start = None
             for m in range(end_m, end_m - LOOKBACK, -60):
-                if verdict(m) == "busy":
+                if m in busy:
                     start = m + 60
                     break
             if start is None:
@@ -270,11 +277,10 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind
             resting, since = True, start
             trans.append((kind, start, 0))
     else:
-        # —— 休息结束检测：自休息开始以来，出现 >=END_BUSY 个繁忙分钟的簇即结束 ——
-        # 不用「上次检查」窗口：网关停机/漏跑一轮时窗口会漏掉真正的醒来时刻
+        # —— 休息结束：自休息开始以来出现 >=END_BUSY 个在用分钟的簇 ——
         lo = max(since or now - 600, now - LOOKBACK)
         lo_m = (lo // 60) * 60
-        busy_ms = [m for m in range(lo_m, m0, 60) if verdict(m) == "busy"]
+        busy_ms = [m for m in range(lo_m, m0, 60) if m in busy]
         clusters = []
         for m in busy_ms:
             if clusters and m - clusters[-1][-1] <= 600:
@@ -283,12 +289,11 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind
                 clusters.append([m])
         hit = next((c for c in clusters if len(c) >= END_BUSY), None)
         if hit:
-            end = hit[0]
-            trans.append((kind, since, end))
+            trans.append((kind, since, hit[0]))
             resting = False
-        else:
-            # 白天长时间离线：人起床带设备出门，WiFi 上再也看不到繁忙分钟。
-            # 夜间离线（关机/飞行模式）继续算休息，不做结束。
+        elif _portable(name):
+            # 手机/平板白天长时间离线：人带出门，WiFi 上再也看不到繁忙分钟。
+            # 夜间离线（关机/飞行模式）继续算休息。
             last_on = max((m for m, v in rows.items() if v[1]), default=0)
             if last_on and not night(m0):
                 off_min = (m0 - last_on) // 60
@@ -338,6 +343,18 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     return new_state, action, message, trans, ""
 
 
+def evaluate_named(conn, now: int, name: str, st: dict):
+    """任意设备休息判定（同一份 _device_eval；kind 决定台账分类）。"""
+    st = dict(st or {})
+    dks = _device_keys(conn, now, name, st.get("devkey"))
+    if not dks:
+        return dict(st), [], f"未找到设备 {name}"
+    resting, since, trans, dvk, _ = _device_eval(
+        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "win")
+    return ({"devkey": dvk, "name": name, "resting": resting,
+             "since": since if resting else 0, "checked_at": now}, trans, "")
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--now", type=int, default=None)
@@ -351,6 +368,12 @@ def main() -> int:
         st = {}
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
     new_state, action, message, trans, note = evaluate(conn, now, st, args.devkey)
+    win_old = st.get("win") if isinstance(st.get("win"), dict) else {}
+    wst, wtrans, wnote = evaluate_named(
+        conn, now, str(win_old.get("name") or WIN_NAME), win_old)
+    if not wnote:
+        trans += wtrans
+        new_state["win"] = wst
     conn.close()
     if trans and args.state_file == STATE_FILE:
         try:
