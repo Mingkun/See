@@ -1,10 +1,10 @@
 {
-  "versionCode": 210,
-  "versionName": "3.99",
-  "size": 2146350,
-  "md5": "5e8399e7590620b00cac6a482b4fd0a7",
-  "note": "新增底部「休息」标签：iPhone、Windows 11 与全员休息的今日/近7天时长、次数、最近记录（与休息通知同一套判定口径）",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.99.apk",
-  "apk": "see-android-v3.99.apk",
-  "updated": 1796465825
+  "versionCode": 211,
+  "versionName": "3.100",
+  "size": 2146678,
+  "md5": "cf32e341ce30295307b3c57741d9f87e",
+  "note": "监控页离线设备灰化：网关设备表与拓扑里不在线的设备整行变灰并标注「离线」，在线台数只数在线设备",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.100.apk",
+  "apk": "see-android-v3.100.apk",
+  "updated": 1796484373
 }

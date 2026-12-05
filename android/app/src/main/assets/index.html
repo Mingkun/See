@@ -63,6 +63,11 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   tr.pinned td:first-child { box-shadow:inset 3px 0 0 var(--brand); }
   tr.dev:active { background:#f6f8fb; }
   .divider td { border-top:2px solid var(--line); }
+  /* 离线设备：整行灰化（低对比度 + 去色），仍保留点击看详情 */
+  tr.off td { opacity:.42; }
+  tr.off td, tr.off .name, tr.off .num, tr.off .sub { filter:grayscale(1); }
+  tr.off .name { font-weight:500; }
+  tr.off .offtag { opacity:1; filter:none; color:var(--muted); }
   .tbl-dense { font-size:var(--fs-xs); }
   .tbl-dense th { font-size:var(--fs-xs); font-weight:600; padding:5px; }
   .tbl-dense td { padding:7px 5px; }
@@ -1587,7 +1592,8 @@ function topoPaint(){
   s.push('<rect x="110" y="6" width="120" height="36" rx="10" fill="#eef4ff" stroke="#2563eb" stroke-width="1.2"/>');
   var gwLbl = gwSelf ? ('📡 ' + String(gwSelf.name || '网关').split(/\s+/)[0].slice(0, 14)) : '📡 网关';
   s.push('<text x="170" y="21" text-anchor="middle" font-size="10" font-weight="600" fill="#0f172a">' + esc(gwLbl) + '</text>');
-  s.push('<text x="170" y="34" text-anchor="middle" font-size="9" fill="#69737f">' + esc((GW.ip || '') + ' · 在线 ' + (ds.length - (gwSelf ? 1 : 0))) + '</text>');
+  var dsOn = 0; for (i = 0; i < ds.length; i++) if (ds[i].present && ds[i] !== gwSelf) dsOn++;
+  s.push('<text x="170" y="34" text-anchor="middle" font-size="9" fill="#69737f">' + esc((GW.ip || '') + ' · 在线 ' + dsOn) + '</text>');
   s.push('<path d="M170 42 V52" stroke="#cbd5e1" stroke-width="1.2" fill="none"/>');
   s.push('<path d="M' + colC[0] + ' 52 H' + colC[1] + '" stroke="#cbd5e1" stroke-width="1.2" fill="none"/>');
   for (i = 0; i < 2; i++){
@@ -1598,7 +1604,7 @@ function topoPaint(){
     for (var j = 0; j < list.length; j++){
       var nd3 = topoNode(colX[i], TOP + j * ROW, list[j], wired, wired && j >= wr.length ? j - wr.length : null);
       var k3 = escA(String(list[j].key || list[j].ip || ''));
-      s.push('<g style="cursor:pointer" onclick="topoInfo(\'' + k3 + '\')">' + nd3 + '</g>');
+      s.push('<g style="cursor:pointer' + (list[j].present ? '' : ';opacity:.4') + '" onclick="topoInfo(\'' + k3 + '\')">' + nd3 + '</g>');
     }
   }
   var H = TOP + rows * ROW;
@@ -1745,14 +1751,18 @@ function gwPaint(){
   if (!ds.length){ b.innerHTML = '<tr><td colspan="5" class="hint">无设备</td></tr>'; }
   else {
     b.innerHTML = ds.map(function(d){
-      return '<tr' + (SEL_IP && selOf(d) === SEL_IP ? ' class="pinned"' : '') + '>'
+      var offline = !d.present;
+      var cls = [];
+      if (SEL_IP && selOf(d) === SEL_IP) cls.push('pinned');
+      if (offline) cls.push('off');
+      return '<tr' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>'
         + '<td class="sub"><span class="lkbtn' + (d.link_fixed ? ' fixed' : '')
           + '" data-k="' + escA(String(d.key || d.ip || '')) + '" onclick="gwCycleLink(this)"'
           + ' title="点按切换 无线/有线/自动">' + gwLink(d) + '</span></td>'
         + '<td><div class="name" title="' + escA(d.name || d.ip) + '">' + (isSelf(d) ? '<span class="me">' : '') + esc(cutName(d.name || d.ip, 12)) + (isSelf(d) ? '</span>' : '') + '</div><div class="sub">' + esc(d.ip) + (d.battery !== undefined && d.battery >= 0 ? ' <span style="color:#4ade80">🔋' + d.battery + '%' + (d.charging ? '⚡' : '') + '</span>' : '') + '</div></td>'
         + '<td class="num dn">' + fmtSpeed(d.down) + '</td>'
         + '<td class="num up">' + fmtSpeed(d.up) + '</td>'
-        + '<td class="sub">' + esc(gwDur(d.online_time)) + '</td></tr>';
+        + '<td class="sub">' + (offline ? '<span class="offtag">离线</span>' : esc(gwDur(d.online_time))) + '</td></tr>';
     }).join('');
   }
   var arws = document.querySelectorAll('#gwTbl thead .arw');
@@ -1779,7 +1789,8 @@ function gwTick(){
       var t = j.totals || {}, dn = 0, up = 0, i;
       for (i = 0; i < GW.last.length; i++){ dn += Number(GW.last[i].down) || 0; up += Number(GW.last[i].up) || 0; }
       if (s) s.textContent = '↓' + fmtSpeed(dn) + ' ↑' + fmtSpeed(up) + ' · 有线' + (t.wired || 0) + '/无线' + (t.wireless || 0);
-      var a = document.getElementById('cOn'); if (a) a.textContent = GW.last.length + ' 台';
+      var onN = 0; for (i = 0; i < GW.last.length; i++) if (GW.last[i].present) onN++;
+  var a = document.getElementById('cOn'); if (a) a.textContent = onN + ' 台';
       a = document.getElementById('cDn'); if (a) a.textContent = fmtSpeed(dn);
       a = document.getElementById('cUp'); if (a) a.textContent = fmtSpeed(up);
       a = document.getElementById('cDay');
