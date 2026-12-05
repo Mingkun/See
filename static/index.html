@@ -424,12 +424,16 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
     <div class="card"><div class="k">🛌 全员休息</div><div class="v" id="rAllState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllSub">–</div></div>
     <div class="card"><div class="k">全员休息 今日</div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
+    <div class="card"><div class="k">🖥 <span id="rWinName">Windows 11</span> 当前</div><div class="v" id="rWinState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinSub">加载中…</div></div>
+    <div class="card"><div class="k"><span id="rWinName2">Windows 11</span> 今日休息</div><div class="v" id="rWinToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinTodaySub">–</div></div>
   </div>
   <div class="panel">
-    <div class="pt"><span>📅 近 7 天休息时长</span><span class="sub">iPhone / 全员</span></div>
+    <div class="pt"><span>📅 近 7 天休息时长</span><span class="sub">iPhone / Windows 11 / 全员</span></div>
     <div class="pbody">
       <div class="sec" style="margin-top:0">iPhone</div>
       <div class="rest-bars" id="rIphBars"></div>
+      <div class="sec">Windows 11</div>
+      <div class="rest-bars" id="rWinBars"></div>
       <div class="sec">全员休息</div>
       <div class="rest-bars" id="rAllBars"></div>
     </div>
@@ -573,7 +577,8 @@ function loadRest(){
   restStop();
   apiFetch(API+'/rest-stats?days=7').then(function(r){ return r.json(); }).then(function(d){
     if (!d.ok) throw new Error(d.error || '加载失败');
-    var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}};
+    var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}}, win = k.win || {today:{sec:0,count:0,longest:0}};
+    if (win.label){ document.getElementById('rWinName').textContent = win.label; document.getElementById('rWinName2').textContent = win.label; }
     document.getElementById('rIphState').textContent = iph.resting ? '休息中' : '使用中';
     document.getElementById('rIphSub').textContent = iph.resting && iph.since
       ? ('自 '+restHM(iph.since)+' 起 · 已 '+restDur(d.now-iph.since))
@@ -588,11 +593,20 @@ function loadRest(){
     document.getElementById('rAllToday').textContent = restDur(all.today.sec);
     document.getElementById('rAllTodaySub').textContent = all.today.count
       ? (all.today.count+' 段 · 最长 '+restDur(all.today.longest)) : '今天还没出现';
+    document.getElementById('rWinState').textContent = win.resting ? '休息中' : '使用中';
+    document.getElementById('rWinSub').textContent = win.resting && win.since
+      ? ('自 '+restHM(win.since)+' 起 · 已 '+restDur(d.now-win.since))
+      : '现在没有休息';
+    document.getElementById('rWinToday').textContent = restDur(win.today.sec);
+    document.getElementById('rWinTodaySub').textContent = win.today.count
+      ? (win.today.count+' 段 · 最长 '+restDur(win.today.longest)) : '今天还没休息';
     restBars('rIphBars', iph.days || []);
+    restBars('rWinBars', win.days || []);
     restBars('rAllBars', all.days || []);
     var rows = [];
     (iph.recent||[]).forEach(function(p){ rows.push({k:'iPhone', c:'#2563eb', s:p.s, e:p.e, sec:p.sec}); });
     (all.recent||[]).forEach(function(p){ rows.push({k:'全员', c:'#16a34a', s:p.s, e:p.e, sec:p.sec}); });
+    (win.recent||[]).forEach(function(p){ rows.push({k:(win.label||'Windows 11'), c:'#f59e0b', s:p.s, e:p.e, sec:p.sec}); });
     rows.sort(function(a,b){ return b.s - a.s; });
     document.getElementById('rRecent').innerHTML = rows.slice(0,12).map(function(p){
       return '<div class="rest-row"><span><span class="dot" style="background:'+p.c+';width:7px;height:7px;margin-right:6px"></span>'

@@ -32,6 +32,7 @@ DB = ROOT + "/data/see.db"
 STATE_FILE = ROOT + "/data/rest-watch-state.json"
 BUSY = 25000          # 繁忙线（字节/10秒）= 合计峰值 20Kbps
 TARGET_NAME = "iPhone 16 Pro"  # 监控设备名（devkey=IP 会因 DHCP 变化，故按名字跟踪）
+WIN_NAME = "Windows 11"      # 额外统计的休息设备（只记账，不参与全员休息判定）
 START_MIN = 10        # 休息启动：连续静默分钟数（用户 2026-11-26 起改为 10 分钟）
 START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器停报误判）
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
@@ -216,23 +217,10 @@ def others_status(conn, now: int, exclude: set) -> str:
     return "其他设备：🟡 " + "、".join(dict.fromkeys(busy)) + " 使用中"
 
 
-def evaluate(conn, now: int, st: dict, devkey: str | None = None):
-    """单次判定（定时任务与历史回放共用）。
-
-    返回 (new_state, action, message, transitions, note)；
-    transitions=[(kind, start, end)]，end=0 表示该段刚开始/仍在进行。
-    """
-    name = st.get("name") or TARGET_NAME
-    # 同一台设备可能因 DHCP 换 IP（实例：192.168.1.58 于 11-27 02:09 换成 192.168.1.35），按名字聚合
-    dks = {r[0] for r in conn.execute(
-        "SELECT devkey FROM gw_samples WHERE name=? AND ts>=? GROUP BY devkey",
-        (name, now - 7 * 86400))}
-    if devkey:
-        dks.add(devkey)
-    elif st.get("devkey"):
-        dks.add(st["devkey"])
+def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind: str):
+    """单设备休息状态机（不含全员休息）。返回 (resting, since, trans, devkey, note)。"""
     if not dks:
-        return dict(st), "none", "", [], f"未找到设备 {name}"
+        return resting, since, [], "", f"未找到设备 {name}"
     marks = ",".join("?" * len(dks))
     rows = {r[0]: (r[1] or 0, r[2] or 0) for r in conn.execute(
         f"SELECT (ts/60)*60 m, MAX(up+down) peak, MAX(present) pres "
@@ -266,10 +254,7 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
 
     m0 = (now // 60) * 60          # 当前（未完整）分钟
     end_m = m0 - 60                # 最后一个完整分钟
-    action, message = "none", ""
     trans = []
-    resting = bool(st.get("resting"))
-    since = int(st.get("since") or 0)
 
     if not resting:
         # —— 休息启动检测：最近 30 个完整分钟 ——
@@ -283,15 +268,8 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
                     break
             if start is None:
                 start = end_m - 60 * (START_MIN - 1)
-            quiet = [rows[m][0] for m in range(start, end_m + 60, 60)
-                     if m in rows and rows[m][1]]
-            avg_k = (sum(quiet) / len(quiet) / 10 * 8 / 1000) if quiet else 0
-            seg_txt = f"段内均值 {avg_k:.2f} Kbps" if quiet else "设备已离线"
-            action = "start"
-            message = (f"😴 休息监控：{name} 于 {fmt_hm(start)} 进入休息"
-                       f"（已连续静默 {(end_m - start) // 60 + 1} 分钟，{seg_txt}）")
             resting, since = True, start
-            trans.append(("iphone", start, 0))
+            trans.append((kind, start, 0))
     else:
         # —— 休息结束检测：自休息开始以来，出现 >=END_BUSY 个繁忙分钟的簇即结束 ——
         # 不用「上次检查」窗口：网关停机/漏跑一轮时窗口会漏掉真正的醒来时刻
@@ -307,26 +285,43 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
         hit = next((c for c in clusters if len(c) >= END_BUSY), None)
         if hit:
             end = hit[0]
-            action = "stop"
-            dur = fmt_dur(end - since) if since else "?"
-            message = (f"⏰ 休息监控：{name} 于 {fmt_hm(end)} 结束休息"
-                       f"（本次休息 {dur}）")
-            trans.append(("iphone", since, end))
+            trans.append((kind, since, end))
             resting = False
         else:
-            # 白天长时间离线：人起床带手机出门，WiFi 上再也看不到繁忙分钟。
+            # 白天长时间离线：人起床带设备出门，WiFi 上再也看不到繁忙分钟。
             # 夜间离线（关机/飞行模式）继续算休息，不做结束。
             last_on = max((m for m, v in rows.items() if v[1]), default=0)
             if last_on and not night(m0):
                 off_min = (m0 - last_on) // 60
                 alive = sum(1 for m in range(m0 - 900, m0, 60) if m in other_minutes) >= 10
                 if off_min >= OFFLINE_END_MIN and alive and last_on >= since + 1800:
-                    dur = fmt_dur(last_on - since) if since else "?"
-                    action = "stop"
-                    message = (f"⏰ 休息监控：{name} 于 {fmt_hm(last_on)} 结束休息"
-                               f"（设备离开局域网，本次休息 {dur}）")
-                    trans.append(("iphone", since, last_on))
+                    trans.append((kind, since, last_on))
                     resting = False
+    return resting, since, trans, devkey, ""
+
+
+def _device_keys(conn, now: int, name: str, devkey: str | None = None) -> set:
+    # 同一台设备可能因 DHCP 换 IP（实例：192.168.1.58 于 11-27 02:09 换成 192.168.1.35），按名字聚合
+    dks = {r[0] for r in conn.execute(
+        "SELECT devkey FROM gw_samples WHERE name=? AND ts>=? GROUP BY devkey",
+        (name, now - 7 * 86400))}
+    if devkey:
+        dks.add(devkey)
+    return dks
+
+
+def evaluate(conn, now: int, st: dict, devkey: str | None = None):
+    """单次判定（定时任务与历史回放共用）。
+
+    返回 (new_state, action, message, transitions, note)；
+    transitions=[(kind, start, end)]，end=0 表示该段刚开始/仍在进行。
+    """
+    name = st.get("name") or TARGET_NAME
+    dks = _device_keys(conn, now, name, devkey or st.get("devkey"))
+    if not dks:
+        return dict(st), "none", "", [], f"未找到设备 {name}"
+    resting, since, trans, dvk, _ = _device_eval(
+        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "iphone")
 
     # 单设备起止通报已停用（2026-12-04 用户要求）：状态机照常运行更新 resting/since，
     # 但不再推送；只保留全员休息通报（action=allrest）
@@ -338,10 +333,25 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     message = "\n".join(m for m in arev if m)
     action = "allrest" if arev else "none"
 
-    new_state = {"devkey": devkey, "name": name, "resting": resting,
+    new_state = {"devkey": dvk, "name": name, "resting": resting,
                  "all_resting": all_resting, "all_since": all_since if all_resting else 0,
                  "since": since if resting else 0, "checked_at": now}
     return new_state, action, message, trans, ""
+
+
+def evaluate_named(conn, now: int, name: str, st: dict):
+    """额外设备的休息判定（只记账，不参与全员休息）。
+
+    返回 (new_state, transitions, note)；transitions=[(kind, start, end)]。
+    """
+    st = dict(st or {})
+    dks = _device_keys(conn, now, name, st.get("devkey"))
+    if not dks:
+        return dict(st), [], f"未找到设备 {name}"
+    resting, since, trans, dvk, _ = _device_eval(
+        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "win")
+    return ({"devkey": dvk, "name": name, "resting": resting,
+             "since": since if resting else 0, "checked_at": now}, trans, "")
 
 
 def main() -> int:
@@ -357,8 +367,14 @@ def main() -> int:
         st = {}
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
     new_state, action, message, trans, note = evaluate(conn, now, st, args.devkey)
+    win_old = st.get("win") if isinstance(st.get("win"), dict) else {}
+    wst, wtrans, wnote = evaluate_named(
+        conn, now, str(win_old.get("name") or WIN_NAME), win_old)
+    if not wnote:
+        trans += wtrans
+        new_state["win"] = wst
     conn.close()
-    if trans:
+    if trans and args.state_file == STATE_FILE:
         try:
             import rest_periods  # 同目录；延迟导入避免与 rest_periods->rest_watch 循环
             rc = rest_periods.connect()

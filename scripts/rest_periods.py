@@ -25,6 +25,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS rest_meta (k TEXT PRIMARY KEY, v TEXT)",
 )
 BACKFILL_KEY = "backfill_v2"
+WIN_BACKFILL_KEY = "win_backfill_v1"
 STEP = 600
 
 
@@ -73,6 +74,38 @@ def backfill(conn: sqlite3.Connection, now: int) -> None:
     conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
                  (BACKFILL_KEY, str(now)))
     conn.commit()
+    _backfill_win(conn, now)
+
+
+def _backfill_win(conn, now: int) -> None:
+    """Windows 11 单独一段台账（独立标记，避免重跑影响已有 iphone/all 记录）。"""
+    row = conn.execute("SELECT v FROM rest_meta WHERE k=?", (WIN_BACKFILL_KEY,)).fetchone()
+    if row:
+        return
+    lo = now - 24 * 3600
+    # 设备在网关侧改过名（Windows 10 -> Windows 11）：用当前 devkey 锚定，
+    # 按 devkey 查采样即可跨名字保留历史
+    row = conn.execute(
+        "SELECT devkey FROM gw_samples WHERE name=? AND ts>? ORDER BY ts DESC LIMIT 1",
+        (rw.WIN_NAME, now - 7 * 86400)).fetchone()
+    st: dict = {"devkey": row[0]} if row else {}
+    t = ((lo + STEP - 1) // STEP) * STEP
+    while t <= now:
+        try:
+            st2, trans, note = rw.evaluate_named(conn, t, rw.WIN_NAME, st)
+        except Exception:  # noqa: BLE001
+            t += STEP
+            continue
+        if not note:
+            for kind, s0, e in trans:
+                record(conn, kind, s0, e)
+            st = st2
+        t += STEP
+    if st.get("resting") and st.get("since"):
+        record(conn, "win", int(st["since"]), 0)
+    conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
+                 (WIN_BACKFILL_KEY, str(now)))
+    conn.commit()
 
 
 def _load_state() -> dict:
@@ -87,9 +120,11 @@ def _load_state() -> dict:
 def _reconcile(conn, state: dict, now: int) -> None:
     """进行中的时段以实时状态文件为准；线上状态否定的尾部回放段一并清掉。"""
     checked = int(state.get("checked_at") or 0)
+    win = state.get("win") if isinstance(state.get("win"), dict) else {}
     for kind, flag, since in (
             ("iphone", state.get("resting"), state.get("since")),
-            ("all", state.get("all_resting"), state.get("all_since"))):
+            ("all", state.get("all_resting"), state.get("all_since")),
+            ("win", win.get("resting"), win.get("since"))):
         conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts=0", (kind,))
         if flag and since:
             conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts>?",
@@ -112,8 +147,10 @@ def stats(days: int = 7, now: int | None = None) -> dict:
     conn = connect()
     try:
         backfill(conn, now)
+        _backfill_win(conn, now)
         state = _load_state()
         _reconcile(conn, state, now)
+        win = state.get("win") if isinstance(state.get("win"), dict) else {}
         day0 = _local_day0(now)
         frm = day0 - (days - 1) * 86400
         rows = conn.execute(
@@ -126,7 +163,9 @@ def stats(days: int = 7, now: int | None = None) -> dict:
             ("iphone", str(state.get("name") or rw.TARGET_NAME),
              bool(state.get("resting")), int(state.get("since") or 0)),
             ("all", "全员休息", bool(state.get("all_resting")),
-             int(state.get("all_since") or 0))):
+             int(state.get("all_since") or 0)),
+            ("win", str(win.get("name") or rw.WIN_NAME),
+             bool(win.get("resting")), int(win.get("since") or 0))):
         periods = []
         for k, s, e in rows:
             if k != kind:

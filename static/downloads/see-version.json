@@ -1,1 +1,10 @@
-{"versionCode": 209, "versionName": "3.98", "size": 2146074, "md5": "788947e0c1705bc50a094767de19c181", "note": "新增底部「休息」标签：iPhone 与全员休息的今日/近7天时长、次数、最近记录（与休息通知同一套判定口径）", "apkUrl": "https://5130599.best/see/downloads/see-android-v3.98.apk"}
+{
+  "versionCode": 210,
+  "versionName": "3.99",
+  "size": 2146350,
+  "md5": "5e8399e7590620b00cac6a482b4fd0a7",
+  "note": "新增底部「休息」标签：iPhone、Windows 11 与全员休息的今日/近7天时长、次数、最近记录（与休息通知同一套判定口径）",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.99.apk",
+  "apk": "see-android-v3.99.apk",
+  "updated": 1796465825
+}
