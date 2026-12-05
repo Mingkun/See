@@ -134,11 +134,15 @@ def _device_groups(conn, now: int, exclude: set):
 
 def all_rest_events(conn, now: int, target_name: str, target_keys: set,
                     all_resting: bool, all_since: int):
-    """全员休息状态机：全部空闲→启动（回溯最后繁忙分钟）；任一设备繁忙→结束。返回事件文本。"""
+    """全员休息状态机：全部空闲→启动（回溯最后繁忙分钟）；任一设备繁忙→结束。
+
+    返回 (事件文本, all_resting, all_since, info)；info=("start"/"end", start, end) 供台账记录。
+    """
+    info = None
     groups = [(str(target_name), set(target_keys))]
     groups += _device_groups(conn, now, target_keys)
     if len(groups) < 2:
-        return [], all_resting, all_since
+        return [], all_resting, all_since, info
     win_lo = now - OTHERS_WIN
     busy_now = {}
     for nm, keys in groups:
@@ -148,12 +152,12 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
     events = []
     if not all_resting:
         if busy_now:
-            return [], all_resting, all_since
+            return [], all_resting, all_since, info
         alive = conn.execute(
             "SELECT COUNT(*) FROM (SELECT DISTINCT (ts/60)*60 FROM gw_samples"
             " WHERE ts>? AND ts<=?)", (now - 900, now)).fetchone()[0] >= 10
         if not alive:
-            return [], all_resting, all_since
+            return [], all_resting, all_since, info
         last_busy = 0
         for nm, keys in groups:
             bm = _busy_minutes(conn, nm, keys, now - LOOKBACK, now)
@@ -161,6 +165,7 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
                 last_busy = max(last_busy, max(bm) + 60)
         all_since = last_busy or win_lo
         all_resting = True
+        info = ("start", all_since, 0)
         events.append(f"😴 全员休息：选中 {len(groups)} 台设备全部空闲（自 {fmt_hm(all_since)} 起）")
     else:
         if busy_now:
@@ -171,8 +176,9 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
             dur = fmt_dur(wake - all_since) if all_since else "?"
             events.append(f"⏰ 全员休息结束：{woke} 于 {fmt_hm(wake)} 开始使用"
                           f"（全员休息 {dur}）")
+            info = ("end", all_since, wake)
             all_resting, all_since = False, 0
-    return events, all_resting, all_since
+    return events, all_resting, all_since, info
 
 
 def others_status(conn, now: int, exclude: set) -> str:
@@ -210,31 +216,23 @@ def others_status(conn, now: int, exclude: set) -> str:
     return "其他设备：🟡 " + "、".join(dict.fromkeys(busy)) + " 使用中"
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--now", type=int, default=None)
-    ap.add_argument("--state-file", default=STATE_FILE)
-    ap.add_argument("--devkey", default=None)
-    args = ap.parse_args()
-    now = args.now or int(time.time())
-    try:
-        st = json.load(open(args.state_file, encoding="utf-8"))
-    except Exception:
-        st = {}
+def evaluate(conn, now: int, st: dict, devkey: str | None = None):
+    """单次判定（定时任务与历史回放共用）。
+
+    返回 (new_state, action, message, transitions, note)；
+    transitions=[(kind, start, end)]，end=0 表示该段刚开始/仍在进行。
+    """
     name = st.get("name") or TARGET_NAME
-    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
     # 同一台设备可能因 DHCP 换 IP（实例：192.168.1.58 于 11-27 02:09 换成 192.168.1.35），按名字聚合
     dks = {r[0] for r in conn.execute(
         "SELECT devkey FROM gw_samples WHERE name=? AND ts>=? GROUP BY devkey",
         (name, now - 7 * 86400))}
-    if args.devkey:
-        dks.add(args.devkey)
+    if devkey:
+        dks.add(devkey)
     elif st.get("devkey"):
         dks.add(st["devkey"])
     if not dks:
-        print(json.dumps({"action": "none", "message": "", "state": st,
-                          "checked_at": now, "note": f"未找到设备 {name}"}, ensure_ascii=False))
-        return 0
+        return dict(st), "none", "", [], f"未找到设备 {name}"
     marks = ",".join("?" * len(dks))
     rows = {r[0]: (r[1] or 0, r[2] or 0) for r in conn.execute(
         f"SELECT (ts/60)*60 m, MAX(up+down) peak, MAX(present) pres "
@@ -249,7 +247,6 @@ def main() -> int:
         f"SELECT devkey FROM gw_samples WHERE devkey IN ({marks}) AND present=1 "
         f"ORDER BY ts DESC LIMIT 1", (*dks,)).fetchone()
     devkey = last[0] if last else sorted(dks)[0]
-    # 连接保持打开：others_status / all_rest_events 还要用，最后统一 close
 
     def verdict(m: int) -> str:
         v = rows.get(m)
@@ -270,6 +267,7 @@ def main() -> int:
     m0 = (now // 60) * 60          # 当前（未完整）分钟
     end_m = m0 - 60                # 最后一个完整分钟
     action, message = "none", ""
+    trans = []
     resting = bool(st.get("resting"))
     since = int(st.get("since") or 0)
 
@@ -293,6 +291,7 @@ def main() -> int:
             message = (f"😴 休息监控：{name} 于 {fmt_hm(start)} 进入休息"
                        f"（已连续静默 {(end_m - start) // 60 + 1} 分钟，{seg_txt}）")
             resting, since = True, start
+            trans.append(("iphone", start, 0))
     else:
         # —— 休息结束检测：自休息开始以来，出现 >=END_BUSY 个繁忙分钟的簇即结束 ——
         # 不用「上次检查」窗口：网关停机/漏跑一轮时窗口会漏掉真正的醒来时刻
@@ -312,6 +311,7 @@ def main() -> int:
             dur = fmt_dur(end - since) if since else "?"
             message = (f"⏰ 休息监控：{name} 于 {fmt_hm(end)} 结束休息"
                        f"（本次休息 {dur}）")
+            trans.append(("iphone", since, end))
             resting = False
         else:
             # 白天长时间离线：人起床带手机出门，WiFi 上再也看不到繁忙分钟。
@@ -325,28 +325,61 @@ def main() -> int:
                     action = "stop"
                     message = (f"⏰ 休息监控：{name} 于 {fmt_hm(last_on)} 结束休息"
                                f"（设备离开局域网，本次休息 {dur}）")
+                    trans.append(("iphone", since, last_on))
                     resting = False
 
     # 单设备起止通报已停用（2026-12-04 用户要求）：状态机照常运行更新 resting/since，
     # 但不再推送；只保留全员休息通报（action=allrest）
-    arev, all_resting, all_since = all_rest_events(
+    arev, all_resting, all_since, ainfo = all_rest_events(
         conn, now, name, dks,
         bool(st.get("all_resting")), int(st.get("all_since") or 0))
+    if ainfo:
+        trans.append(("all", ainfo[1], ainfo[2]))
     message = "\n".join(m for m in arev if m)
     action = "allrest" if arev else "none"
-    conn.close()
 
     new_state = {"devkey": devkey, "name": name, "resting": resting,
                  "all_resting": all_resting, "all_since": all_since if all_resting else 0,
                  "since": since if resting else 0, "checked_at": now}
+    return new_state, action, message, trans, ""
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--now", type=int, default=None)
+    ap.add_argument("--state-file", default=STATE_FILE)
+    ap.add_argument("--devkey", default=None)
+    args = ap.parse_args()
+    now = args.now or int(time.time())
+    try:
+        st = json.load(open(args.state_file, encoding="utf-8"))
+    except Exception:
+        st = {}
+    conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
+    new_state, action, message, trans, note = evaluate(conn, now, st, args.devkey)
+    conn.close()
+    if trans:
+        try:
+            import rest_periods  # 同目录；延迟导入避免与 rest_periods->rest_watch 循环
+            rc = rest_periods.connect()
+            try:
+                for kind, s, e in trans:
+                    rest_periods.record(rc, kind, s, e)
+            finally:
+                rc.close()
+        except Exception:  # noqa: BLE001
+            pass
     if args.state_file == STATE_FILE:
         try:
             with open(STATE_FILE, "w", encoding="utf-8") as f:
                 json.dump(new_state, f, ensure_ascii=False)
         except OSError:
             pass
-    print(json.dumps({"action": action, "message": message,
-                      "state": new_state, "checked_at": now}, ensure_ascii=False))
+    out = {"action": action, "message": message,
+           "state": new_state, "checked_at": now}
+    if note:
+        out["note"] = note
+    print(json.dumps(out, ensure_ascii=False))
     return 0
 
 

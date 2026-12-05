@@ -85,6 +85,29 @@ local_ips = lambda: scanner.local_ips() | _EXTRA_IPS  # noqa: E731
 monitor = TrafficMonitor(IFACE, local_ips, enabled=GATEWAY)
 
 app = Flask(__name__, static_folder=os.path.join(ROOT, 'static'), static_url_path='')
+
+def _rest_backfill_warm():
+    """后台预跑休息台账回放，避免首个 /api/rest-stats 请求等待一分钟。"""
+    import sys as _sys, threading as _th, time as _t
+    def _run():
+        for _ in range(3):
+            try:
+                scripts = os.path.join(ROOT, 'scripts')
+                if scripts not in _sys.path:
+                    _sys.path.insert(0, scripts)
+                import rest_periods
+                conn = rest_periods.connect()
+                try:
+                    rest_periods.backfill(conn, int(_t.time()))
+                finally:
+                    conn.close()
+                return
+            except Exception:  # noqa: BLE001
+                _t.sleep(30)
+    _th.Thread(target=_run, daemon=True).start()
+
+
+_rest_backfill_warm()
 _last_rolled = {}
 
 
@@ -1594,6 +1617,32 @@ def api_gw_plan():
     resp.headers['Access-Control-Allow-Origin'] = '*'
     resp.headers['Cache-Control'] = 'no-store'
     return resp
+
+
+@app.route('/api/rest-stats', methods=['OPTIONS', 'GET'])
+def api_rest_stats():
+    """休息统计：iPhone 与全员休息的今日/近 N 天时长、次数与最近记录。
+
+    数据来自 rest_periods 台账（rest_watch 状态切换时写入，首次用 gw_samples 回放 24h）。
+    """
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        days = max(1, min(int(request.args.get('days', 7)), 30))
+    except Exception:  # noqa: BLE001
+        days = 7
+    try:
+        import sys as _sys
+        scripts = os.path.join(ROOT, 'scripts')
+        if scripts not in _sys.path:
+            _sys.path.insert(0, scripts)
+        import rest_periods
+        data = rest_periods.stats(days=days)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(ok=True, **data)
 
 
 @app.route('/api/gw/report', methods=['OPTIONS'])

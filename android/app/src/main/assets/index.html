@@ -289,6 +289,18 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   /* 监控页：设备的 无线/有线 标签可点按手动改（挂子路由/AP 下的默认判无线） */
   .lkbtn { cursor:pointer; -webkit-tap-highlight-color:transparent; border-bottom:1px dashed #b6c2d2; padding:0 1px; }
   .lkbtn.fixed { color:var(--brand); font-weight:600; border-bottom-style:solid; }
+  /* 休息统计页 */
+  .rest-bars { display:flex; gap:6px; align-items:stretch; height:96px; padding:2px 0 0; }
+  .rest-bar { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; }
+  .rest-bar .rb { flex:1; width:100%; display:flex; align-items:flex-end; justify-content:center; }
+  .rest-bar .rb i { display:block; width:70%; max-width:26px; border-radius:5px 5px 2px 2px;
+                    background:linear-gradient(180deg,#7cb0fb,#2563eb); min-height:2px; }
+  .rest-bar b { font-size:10px; font-weight:600; color:#374151; font-variant-numeric:tabular-nums; height:12px; }
+  .rest-bar span { font-size:10px; color:var(--muted); white-space:nowrap; }
+  .rest-row { display:flex; justify-content:space-between; gap:8px; padding:7px 0;
+              border-bottom:1px solid var(--line-2); font-size:var(--fs-md); }
+  .rest-row:last-child { border-bottom:none; }
+  .rest-row .num { font-size:var(--fs-sm); color:#374151; }
 </style>
 </head>
 <body>
@@ -406,6 +418,29 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   </div>
 </div>
 
+<div id="viewRest" style="display:none">
+  <div class="cards">
+    <div class="card"><div class="k">😴 iPhone 当前</div><div class="v" id="rIphState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphSub">加载中…</div></div>
+    <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
+    <div class="card"><div class="k">🛌 全员休息</div><div class="v" id="rAllState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllSub">–</div></div>
+    <div class="card"><div class="k">全员休息 今日</div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
+  </div>
+  <div class="panel">
+    <div class="pt"><span>📅 近 7 天休息时长</span><span class="sub">iPhone / 全员</span></div>
+    <div class="pbody">
+      <div class="sec" style="margin-top:0">iPhone</div>
+      <div class="rest-bars" id="rIphBars"></div>
+      <div class="sec">全员休息</div>
+      <div class="rest-bars" id="rAllBars"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="pt"><span>🕘 最近记录</span><span class="sub" id="rRecSub">–</span></div>
+    <div class="pbody" id="rRecent"><div class="hint">加载中…</div></div>
+  </div>
+  <div class="hint">休息判定与「全员休息」通知同一套口径；历史采样只保留约 24 小时，统计从上线当日起累积。</div>
+</div>
+
 <div id="sysPanel" class="modal" style="display:none">
   <div class="mbox">
     <div class="mhead"><strong class="h2">系统设置</strong><button onclick="closeSys()" class="xbtn">×</button></div>
@@ -493,6 +528,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   <button id="tabMon" type="button" onclick="seeTab('mon')" class="tab on"><span class="sym">📊</span>监控</button>
   <button id="tabObs" type="button" onclick="seeTab('obs')" class="tab"><span class="sym">👁</span>观察（本机）</button>
   <button id="tabAn" type="button" onclick="seeTab('an')" class="tab"><span class="sym">📈</span>分析</button>
+  <button id="tabRest" type="button" onclick="seeTab('rest')" class="tab"><span class="sym">😴</span>休息</button>
 </div>
 <script>
 /* 非安卓环境（公网网页版）标记为 web：隐藏安卓专属入口；app 内反之隐藏采集侧配置 */
@@ -501,13 +537,77 @@ function seeTab(w){
   document.getElementById('viewMon').style.display = w==='mon' ? '' : 'none';
   document.getElementById('viewObs').style.display = w==='obs' ? '' : 'none';
   document.getElementById('viewAn').style.display = w==='an' ? '' : 'none';
+  document.getElementById('viewRest').style.display = w==='rest' ? '' : 'none';
   document.getElementById('tabMon').style.color = w==='mon' ? '#2563eb' : '#69737f';
   document.getElementById('tabObs').style.color = w==='obs' ? '#2563eb' : '#69737f';
   document.getElementById('tabAn').style.color = w==='an' ? '#2563eb' : '#69737f';
+  document.getElementById('tabRest').style.color = w==='rest' ? '#2563eb' : '#69737f';
   if (w==='obs') loadStatus();
   if (w==='an') { anInit(); anLiveStart(); } else { anLiveStop(); }
+  if (w==='rest') loadRest(); else restStop();
 }
 seeTab('an');    // 打开缺省显示分析页（防WebView恢复上次DOM状态停在别的标签）
+/* ===== 休息统计 ===== */
+var REST_T = null;
+function restStop(){ if (REST_T) { clearTimeout(REST_T); REST_T = null; } }
+function restHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
+  function p(n){ return (n<10?'0':'')+n; }
+  return p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes()); }
+function restDur(sec){ sec = Math.max(0, Math.round(sec));
+  var h = Math.floor(sec/3600), m = Math.round((sec%3600)/60);
+  if (h && m) return h+' 小时 '+m+' 分钟';
+  if (h) return h+' 小时';
+  return m+' 分钟'; }
+function restBars(id, days){
+  var el = document.getElementById(id); if (!el) return;
+  var max = 0; (days||[]).forEach(function(d){ if (d.sec > max) max = d.sec; });
+  var out = '';
+  (days||[]).forEach(function(d){
+    var pct = max > 0 ? Math.max(2, Math.round(d.sec/max*100)) : 2;
+    var lbl = d.sec >= 3600 ? (d.sec/3600).toFixed(1)+'h' : (d.sec > 0 ? Math.round(d.sec/60)+'m' : '');
+    out += '<div class="rest-bar"><div class="rb"><i style="height:'+pct+'%'+(d.sec?'':';opacity:.22')+'"></i></div><b>'+lbl+'</b><span>'+d.d+'</span></div>';
+  });
+  el.innerHTML = out;
+}
+function loadRest(){
+  restStop();
+  apiFetch(API+'/rest-stats?days=7').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}};
+    document.getElementById('rIphState').textContent = iph.resting ? '休息中' : '使用中';
+    document.getElementById('rIphSub').textContent = iph.resting && iph.since
+      ? ('自 '+restHM(iph.since)+' 起 · 已 '+restDur(d.now-iph.since))
+      : '现在没有休息';
+    document.getElementById('rIphToday').textContent = restDur(iph.today.sec);
+    document.getElementById('rIphTodaySub').textContent = iph.today.count
+      ? (iph.today.count+' 段 · 最长 '+restDur(iph.today.longest)) : '今天还没休息';
+    document.getElementById('rAllState').textContent = all.resting ? '全员休息中' : '有人使用';
+    document.getElementById('rAllSub').textContent = all.resting && all.since
+      ? ('自 '+restHM(all.since)+' 起 · 已 '+restDur(d.now-all.since))
+      : '现在没有全员休息';
+    document.getElementById('rAllToday').textContent = restDur(all.today.sec);
+    document.getElementById('rAllTodaySub').textContent = all.today.count
+      ? (all.today.count+' 段 · 最长 '+restDur(all.today.longest)) : '今天还没出现';
+    restBars('rIphBars', iph.days || []);
+    restBars('rAllBars', all.days || []);
+    var rows = [];
+    (iph.recent||[]).forEach(function(p){ rows.push({k:'iPhone', c:'#2563eb', s:p.s, e:p.e, sec:p.sec}); });
+    (all.recent||[]).forEach(function(p){ rows.push({k:'全员', c:'#16a34a', s:p.s, e:p.e, sec:p.sec}); });
+    rows.sort(function(a,b){ return b.s - a.s; });
+    document.getElementById('rRecent').innerHTML = rows.slice(0,12).map(function(p){
+      return '<div class="rest-row"><span><span class="dot" style="background:'+p.c+';width:7px;height:7px;margin-right:6px"></span>'
+        + p.k + '</span><span class="num">' + restHM(p.s) + ' → ' + restHM(p.e)
+        + '　<b>' + restDur(p.sec) + '</b></span></div>';
+    }).join('') || '<div class="hint">暂无记录</div>';
+    document.getElementById('rRecSub').textContent = '最近 12 段';
+  }).catch(function(){
+    var el = document.getElementById('rIphSub'); if (el) el.textContent = '加载失败，稍后再试';
+  });
+  REST_T = setTimeout(function(){
+    var v = document.getElementById('viewRest');
+    if (v && v.style.display !== 'none') loadRest();
+  }, 60000);
+}
 </script>
 <div id="detail" class="modal" style="display:none">
   <div class="mbox wide">
