@@ -2353,7 +2353,7 @@ function ugDevLabel(){
     var k = null, lst = ugDevList();
     for (var i = 0; i < lst.length; i++) if (lst[i].key === UG.devs[0]) k = lst[i];
     lab.textContent = k ? (k.name || k.ip || k.key) : UG.devs[0];
-  } else lab.textContent = (UG.auto ? '🍎 苹果设备 ' : '') + UG.devs.length + ' 台设备';
+  } else lab.textContent = UG.auto ? ('🍎 苹果设备 ' + UG.devs.length + ' 台') : (UG.devs.length + ' 台设备');
 }
 function ugPickDev(i){
   var k = ugDevList()[i]; if (!k) return;

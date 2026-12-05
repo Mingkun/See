@@ -1,10 +1,10 @@
 {
-  "versionCode": 212,
-  "versionName": "3.101",
+  "versionCode": 213,
+  "versionName": "3.102",
   "size": 2147238,
-  "md5": "e4668313db10913ca917576b632a0a88",
+  "md5": "41e8795e2cef8a1a5709510e99789211",
   "note": "使用时间线默认自动勾选全部苹果设备（iPhone/iPad/苹果手机等）；苹果设备上线后 5 分钟内自动补入；手动勾选后按用户选择保存",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.101.apk",
-  "apk": "see-android-v3.101.apk",
-  "updated": 1796484658
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.102.apk",
+  "apk": "see-android-v3.102.apk",
+  "updated": 1796484752
 }
