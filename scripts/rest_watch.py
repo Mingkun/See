@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import datetime
 import json
+import os
 import sqlite3
 import sys
 import time
@@ -60,12 +61,56 @@ def fmt_dur(sec: float) -> str:
     return (f"{h} 小时 {m} 分钟" if h else f"{m} 分钟")
 
 
+POLICY_FILE = ROOT + "/data/rest-policy.json"   # 每台设备可调的判定参数（可选覆盖）
+_POLICY_CACHE = {"mtime": 0.0, "data": {}}
+
+
+def _policy_overrides() -> dict:
+    try:
+        m = os.path.getmtime(POLICY_FILE)
+    except OSError:
+        return {}
+    if _POLICY_CACHE["mtime"] != m:
+        try:
+            with open(POLICY_FILE, encoding="utf-8") as f:
+                d = json.load(f)
+        except Exception:  # noqa: BLE001
+            d = {}
+        _POLICY_CACHE["data"] = d if isinstance(d, dict) else {}
+        _POLICY_CACHE["mtime"] = m
+    return _POLICY_CACHE["data"]
+
+
+def _policy(nm: str) -> dict:
+    """设备判定参数：一份代码 + 每台设备一组参数。
+
+    默认按设备类型推断；data/rest-policy.json 的 devices.<名字> 可逐项覆盖，
+    改参数不用改代码、不用重发版。
+      burst_kb    单次下行突发阈值(KB)；null=按分钟峰值 BUSY
+      portable    会被人带离局域网（手机/平板）→ 白天长时间离线=结束休息
+      human_ratio 突发分钟判「人在用」的上行占比线
+      inter_up/inter_down/inter_ratio/inter_min 持续交互签名
+    """
+    base = {"burst_kb": None, "portable": True, "human_ratio": HUMAN_RATIO,
+            "inter_up": INTER_UP, "inter_down": INTER_DOWN,
+            "inter_ratio": INTER_RATIO, "inter_min": INTER_MIN}
+    low = str(nm).lower()
+    if low.startswith("windows"):
+        base.update(burst_kb=100, portable=False)
+    elif str(nm).startswith("电脑"):
+        base.update(burst_kb=20, portable=False)
+    ov = (_policy_overrides().get("devices") or {}).get(str(nm)) or {}
+    for k, v in ov.items():
+        if k in base and v is not None:
+            base[k] = v
+    return base
+
+
 def _dev_policy(nm: str):
-    """(阈值, 是否突发口径)：Windows* 100KB / 电脑 20KB 单次下行；其余按分钟峰值 BUSY。"""
-    if str(nm).lower().startswith("windows"):
-        return 100000, True
-    if str(nm).startswith("电脑"):
-        return 20000, True
+    """(阈值字节, 是否突发口径)。"""
+    p = _policy(nm)
+    if p["burst_kb"]:
+        return int(p["burst_kb"]) * 1024, True
     return BUSY, False
 
 
@@ -82,6 +127,7 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
     marks = ",".join("?" * len(keys))
     args = list(keys) + [lo, hi]
     th, burst = _dev_policy(nm)
+    pol = _policy(nm)
     if burst:
         rows = conn.execute(
             f"SELECT (ts/60)*60 m, MAX(down) maxd, SUM(up) su, SUM(down) sd"
@@ -91,13 +137,14 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
         for m, maxd, su, sd in rows:
             su = su or 0
             sd = sd or 0
-            if maxd >= th and su >= HUMAN_RATIO * max(sd, 1):
+            if maxd >= th and su >= pol["human_ratio"] * max(sd, 1):
                 busy.add(m)
-            elif su >= INTER_UP and sd >= INTER_DOWN and su >= INTER_RATIO * max(sd, 1):
+            elif (su >= pol["inter_up"] and sd >= pol["inter_down"]
+                  and su >= pol["inter_ratio"] * max(sd, 1)):
                 inter.append(m)
         # 低带宽持续交互（游戏/语音/聊天）：双向持续小流量且上行占比高；须足够多分钟才算，
         # 避免把偶发心跳/单次同步误判成人在用
-        if len(inter) >= INTER_MIN:
+        if len(inter) >= pol["inter_min"]:
             busy.update(inter)
         return busy
     rows = conn.execute(
@@ -220,7 +267,7 @@ def others_status(conn, now: int, exclude: set) -> str:
 def _portable(name: str) -> bool:
     """会被带离局域网的设备（手机/平板）：白天长时间离线=人出门=休息结束。
     台式机/笔记本关机或休眠留在原地，离线仍算休息。"""
-    return not (str(name).lower().startswith("windows") or str(name).startswith("电脑"))
+    return bool(_policy(name)["portable"])
 
 
 def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind: str):
