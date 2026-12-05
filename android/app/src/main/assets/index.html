@@ -1891,7 +1891,7 @@ function anSaveSel(){
 function ugSaveSel(){
   try {
     apiFetch(CFG_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ugDevs: UG.devs, ugWin: UG.win }) });
+      body: JSON.stringify({ ugDevs: UG.devs, ugWin: UG.win, ugAuto: UG.auto }) });
   } catch (e) {}
 }
 function anInit(){
@@ -1904,7 +1904,8 @@ function anInit(){
       if (c.anWin){ var w = parseInt(c.anWin, 10); for (var i = 0; i < AN_WINS.length; i++) if (AN_WINS[i][0] === w) AN.win = w; }
       if (c.anDev){ AN.key = String(c.anDev); SEL_IP = String(c.anDev); }
       if (c.ugWin){ var w2 = parseInt(c.ugWin, 10); for (var i2 = 0; i2 < AN_WINS.length; i2++) if (AN_WINS[i2][0] === w2) UG.win = w2; }
-      if (c.ugDevs && c.ugDevs.length) UG.devs = c.ugDevs.filter(function(x){ return typeof x === 'string' && x; }).slice(0, 8);
+      UG.auto = (c.ugAuto === false) ? false : true;   // 默认自动选全部苹果设备
+      if (!UG.auto && c.ugDevs && c.ugDevs.length) UG.devs = c.ugDevs.filter(function(x){ return typeof x === 'string' && x; }).slice(0, 8);
     })
     .catch(function(){})
     .then(function(){ anWinLabel(); anKeys(); });
@@ -2237,8 +2238,25 @@ function anSceneRender(j){
    数据来自 /gw/usegrid：服务端按 10 分钟桶预计算指标（口径与场景分析一致），
    前端只做判定与画图。阈值与 anSceneVerdict 同一套：
    上行小包≥2 即有人（前台活跃也算）；对称连续（通话形态）必然有人；合计<1.5K/s=待机。 */
-var UG = { devs: [], win: 24, last: null, inited: false, grid: null, geom: null, seq: 0, orphans: [] };
+var UG = { devs: [], win: 24, last: null, inited: false, grid: null, geom: null, seq: 0, orphans: [], auto: true };
+/* 苹果设备识别：默认自动勾选全部苹果产品（时间线） */
+function ugIsApple(d){
+  var n = String((d && (d.name || d.ip || d.key)) || '');
+  return /iphone|ipad|ipod|macbook|imac|mac ?mini|mac ?pro|apple|homepod|苹果/i.test(n);
+}
+function ugAppleKeys(){
+  var out = [];
+  for (var i = 0; i < (AN.devs || []).length && out.length < 8; i++)
+    if (ugIsApple(AN.devs[i])) out.push(AN.devs[i].key);
+  return out;
+}
 var UG_COLORS = ['#2563eb', '#16a34a', '#f59e0b', '#dc2626', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
+/* 自动模式定时同步（5 分钟）：苹果设备上线/改名后自动补进时间线；用户手动勾选后不再干预 */
+setInterval(function(){
+  var v = document.getElementById('viewAn');
+  if (!UG.auto || !v || v.style.display === 'none') return;
+  if (typeof anKeys === 'function') anKeys();
+}, 300000);
 function ugMsg(t){ var e = document.getElementById('ugSub'); if (e) e.textContent = t; }
 /* 常在线终端（Windows PC）：不适用「静默法」——它 24 小时都有心跳/同步流量。
    改用内容消费口径：10 分钟窗口内没有单次下行 ≥阈值的突发 = 无人在用。
@@ -2335,10 +2353,11 @@ function ugDevLabel(){
     var k = null, lst = ugDevList();
     for (var i = 0; i < lst.length; i++) if (lst[i].key === UG.devs[0]) k = lst[i];
     lab.textContent = k ? (k.name || k.ip || k.key) : UG.devs[0];
-  } else lab.textContent = UG.devs.length + ' 台设备';
+  } else lab.textContent = (UG.auto ? '🍎 苹果设备 ' : '') + UG.devs.length + ' 台设备';
 }
 function ugPickDev(i){
   var k = ugDevList()[i]; if (!k) return;
+  UG.auto = false;   // 手动改过就按用户的来，不再自动补苹果设备
   var at = UG.devs.indexOf(k.key);
   if (at >= 0) UG.devs.splice(at, 1);
   else {
@@ -2372,7 +2391,11 @@ function ugInit(){
     }
     UG.orphans = orph;
   } else UG.orphans = [];
-  if (!UG.devs.length && AN.key) UG.devs = [AN.key];   // 空/全失效回落当前设备
+  if (UG.auto){
+    UG.orphans = [];
+    var ap = ugAppleKeys();
+    UG.devs = ap.length ? ap : (AN.key ? [AN.key] : []);   // 自动=全部苹果设备；没有苹果设备才回落当前设备
+  } else if (!UG.devs.length && AN.key) UG.devs = [AN.key];   // 空/全失效回落当前设备
   var wl = document.getElementById('ugWinLab');
   if (wl) for (var i = 0; i < AN_WINS.length; i++) if (AN_WINS[i][0] === UG.win) wl.textContent = AN_WINS[i][1];
   ugBind(); ugDevItems(); ugDevLabel(); ugWinItems(); ugLoad();

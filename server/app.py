@@ -923,6 +923,9 @@ def api_config():
     # 使用时间线：多选设备（devkey 列表）+ 周期持久化，App/网页重开后恢复勾选
     if isinstance(data.get('ugDevs'), list):
         cfg['ugDevs'] = [str(x)[:64] for x in data['ugDevs'] if x][:8]
+    # 使用时间线：自动选全部苹果设备（默认开；用户手动勾选后前端置 false 持久化）
+    if 'ugAuto' in data:
+        cfg['ugAuto'] = bool(data['ugAuto'])
     if data.get('ugWin'):
         try:
             uw = int(data['ugWin'])
