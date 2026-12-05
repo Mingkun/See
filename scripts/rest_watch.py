@@ -32,7 +32,6 @@ DB = ROOT + "/data/see.db"
 STATE_FILE = ROOT + "/data/rest-watch-state.json"
 BUSY = 25000          # 繁忙线（字节/10秒）= 合计峰值 20Kbps
 TARGET_NAME = "iPhone 16 Pro"  # 监控设备名（devkey=IP 会因 DHCP 变化，故按名字跟踪）
-WIN_NAME = "Windows 11"      # 额外统计的休息设备（只记账，不参与全员休息判定）
 START_MIN = 10        # 休息启动：连续静默分钟数（用户 2026-11-26 起改为 10 分钟）
 START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器停报误判）
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
@@ -339,21 +338,6 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     return new_state, action, message, trans, ""
 
 
-def evaluate_named(conn, now: int, name: str, st: dict):
-    """额外设备的休息判定（只记账，不参与全员休息）。
-
-    返回 (new_state, transitions, note)；transitions=[(kind, start, end)]。
-    """
-    st = dict(st or {})
-    dks = _device_keys(conn, now, name, st.get("devkey"))
-    if not dks:
-        return dict(st), [], f"未找到设备 {name}"
-    resting, since, trans, dvk, _ = _device_eval(
-        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "win")
-    return ({"devkey": dvk, "name": name, "resting": resting,
-             "since": since if resting else 0, "checked_at": now}, trans, "")
-
-
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--now", type=int, default=None)
@@ -367,12 +351,6 @@ def main() -> int:
         st = {}
     conn = sqlite3.connect(f"file:{DB}?mode=ro", uri=True, timeout=20)
     new_state, action, message, trans, note = evaluate(conn, now, st, args.devkey)
-    win_old = st.get("win") if isinstance(st.get("win"), dict) else {}
-    wst, wtrans, wnote = evaluate_named(
-        conn, now, str(win_old.get("name") or WIN_NAME), win_old)
-    if not wnote:
-        trans += wtrans
-        new_state["win"] = wst
     conn.close()
     if trans and args.state_file == STATE_FILE:
         try:
