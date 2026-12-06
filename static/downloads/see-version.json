@@ -1,10 +1,10 @@
 {
-  "versionCode": 213,
-  "versionName": "3.102",
-  "size": 2147238,
-  "md5": "41e8795e2cef8a1a5709510e99789211",
-  "note": "使用时间线默认自动勾选全部苹果设备（iPhone/iPad/苹果手机等）；苹果设备上线后 5 分钟内自动补入；手动勾选后按用户选择保存",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.102.apk",
-  "apk": "see-android-v3.102.apk",
-  "updated": 1796484752
+  "versionCode": 214,
+  "versionName": "3.103",
+  "size": 2147358,
+  "md5": "263cef542e5cbf9b6ca193f738eb0f24",
+  "note": "新增「离开」状态：便携设备掉线前在休息则继续算休息，掉线前在用则记为离开（时间线灰色）；离线不再被当作休息候选",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.103.apk",
+  "apk": "see-android-v3.103.apk",
+  "updated": 1796527015
 }

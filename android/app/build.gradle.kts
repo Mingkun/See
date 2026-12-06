@@ -11,8 +11,8 @@ android {
         applicationId = "com.mingkun.see"
         minSdk = 26
         targetSdk = 34
-        versionCode = 213
-        versionName = "3.102"
+        versionCode = 214
+        versionName = "3.103"
     }
 
     buildTypes {

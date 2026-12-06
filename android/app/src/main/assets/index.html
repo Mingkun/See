@@ -582,12 +582,14 @@ function loadRest(){
   restStop();
   apiFetch(API+'/rest-stats?days=7').then(function(r){ return r.json(); }).then(function(d){
     if (!d.ok) throw new Error(d.error || '加载失败');
-    var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}}, win = k.win || {today:{sec:0,count:0,longest:0}};
+    var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}}, win = k.win || {today:{sec:0,count:0,longest:0}}, away = k.away || {resting:false,since:0,recent:[]};
     if (win.label){ document.getElementById('rWinName').textContent = win.label; document.getElementById('rWinName2').textContent = win.label; }
-    document.getElementById('rIphState').textContent = iph.resting ? '休息中' : '使用中';
+    document.getElementById('rIphState').textContent = iph.resting ? '休息中' : (away.resting ? '离开' : '使用中');
     document.getElementById('rIphSub').textContent = iph.resting && iph.since
       ? ('自 '+restHM(iph.since)+' 起 · 已 '+restDur(d.now-iph.since))
-      : '现在没有休息';
+      : (away.resting && away.since
+        ? ('自 '+restHM(away.since)+' 起不在 WiFi · 已 '+restDur(d.now-away.since))
+        : '现在没有休息');
     document.getElementById('rIphToday').textContent = restDur(iph.today.sec);
     document.getElementById('rIphTodaySub').textContent = iph.today.count
       ? (iph.today.count+' 段 · 最长 '+restDur(iph.today.longest)) : '今天还没休息';
@@ -612,6 +614,7 @@ function loadRest(){
     (iph.recent||[]).forEach(function(p){ rows.push({k:'iPhone', c:'#2563eb', s:p.s, e:p.e, sec:p.sec}); });
     (all.recent||[]).forEach(function(p){ rows.push({k:'全员', c:'#16a34a', s:p.s, e:p.e, sec:p.sec}); });
     (win.recent||[]).forEach(function(p){ rows.push({k:(win.label||'Windows 11'), c:'#f59e0b', s:p.s, e:p.e, sec:p.sec}); });
+    (away.recent||[]).forEach(function(p){ rows.push({k:(iph.label||'iPhone')+' 离开', c:'#94a3b8', s:p.s, e:p.e, sec:p.sec}); });
     rows.sort(function(a,b){ return b.s - a.s; });
     document.getElementById('rRecent').innerHTML = rows.slice(0,12).map(function(p){
       return '<div class="rest-row"><span><span class="dot" style="background:'+p.c+';width:7px;height:7px;margin-right:6px"></span>'

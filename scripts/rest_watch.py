@@ -8,8 +8,9 @@
   （夜间离线=23:00-08:59 设备不在网上、且其他设备仍在采样=采集器活着；白天出门离线不报）
   （启动时间=往前回溯最近一个繁忙分钟的后一分钟，最多回看 12 小时）
 - 结束=休息期间出现 >=3 个繁忙分钟的簇（结束时间=簇内第一分钟；孤立 1-2 分钟抖动不触发）
-  或 白天(09:00-22:59)连续离线 >=60 分钟且采集器仍活着（人带手机出门），
-  结束时间=最后一次在线分钟；夜间关机/飞行模式不算结束
+- 便携设备离线口径（用户 2026-12-06 定）：离线前在休息 → 离线期间继续算休息；
+  离线前在用 → 无采样 >=15 分钟记为「离开」段（kind=away，第三种状态），设备回来后结束
+- 休息启动只认「在线低位」分钟（离线不再视为休息候选）
 设备按「名字」跟踪：同一台设备 DHCP 换 IP 时自动并入（devkey=IP 会变，名字不变）
 状态文件 data/rest-watch-state.json：{devkey, name, resting, since, checked_at}
 起止消息附带时间线选中列表里其它设备的忙闲（全部空闲=🟢，任一在使用=🟡）。
@@ -37,9 +38,8 @@ WIN_NAME = "Windows 11"      # 休息页额外统计的设备（与全员休息�
 START_MIN = 10        # 休息启动：连续静默分钟数（用户 2026-11-26 起改为 10 分钟）
 START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器停报误判）
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
-OFFLINE_NIGHT = (23, 9)  # 离线视同休息的夜间窗口（本地小时：23:00-08:59；白天出门不算）
 LOOKBACK = 12 * 3600  # 启动时间回溯上限
-OFFLINE_END_MIN = 60  # 白天连续离线 >=60 分钟 = 带手机离开局域网（结束休息）
+AWAY_MIN = 15         # 便携设备不在休息且连续无采样 >=15 分钟 → 记「离开」段（用户 2026-12-06 定）
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他设备忙闲从这里取）
 GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
@@ -278,41 +278,32 @@ def _portable(name: str) -> bool:
     return bool(_policy(name)["portable"])
 
 
-def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind: str):
+def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
+                 away: bool, away_since: int, kind: str):
     """单设备休息状态机——全项目唯一判定（iPhone / Windows / 全员休息都走这里）。
 
     繁忙 = rest_watch._busy_minutes（含设备类型策略与交互签名），与全线时间线同源。
-    返回 (resting, since, trans, devkey, note)。
+    便携设备离线：离线前休息 → 休息延续；离线前在用 → 记「离开」段（kind=away）。
+    返回 (resting, since, away, away_since, trans, devkey, note)。
     """
     if not dks:
-        return resting, since, [], "", f"未找到设备 {name}"
+        return resting, since, away, away_since, [], "", f"未找到设备 {name}"
     marks = ",".join("?" * len(dks))
     busy = _busy_minutes(conn, name, dks, now - LOOKBACK, now)
     rows = {r[0]: (r[1] or 0, r[2] or 0) for r in conn.execute(
         f"SELECT (ts/60)*60 m, MAX(up+down) peak, MAX(present) pres "
         f"FROM gw_samples WHERE devkey IN ({marks}) AND ts>=? AND ts<=? GROUP BY m",
         (*dks, now - LOOKBACK, now + 60))}
-    other_minutes = {
-        r[0] for r in conn.execute(
-            f"SELECT DISTINCT (ts/60)*60 FROM gw_samples WHERE devkey NOT IN ({marks}) "
-            f"AND ts>=? AND ts<=?",
-            (*dks, now - 60 * (START_MIN + 10), now + 60))}
     last = conn.execute(
         f"SELECT devkey FROM gw_samples WHERE devkey IN ({marks}) AND present=1 "
         f"ORDER BY ts DESC LIMIT 1", (*dks,)).fetchone()
     devkey = last[0] if last else sorted(dks)[0]
 
-    def night(m: int) -> bool:
-        h = datetime.datetime.fromtimestamp(m, TZ).hour
-        return h >= OFFLINE_NIGHT[0] or h < OFFLINE_NIGHT[1]
-
     def qualify(m: int) -> bool:
         if m in busy:
             return False
         v = rows.get(m)
-        if v and v[1]:
-            return True                      # 在线且不在用
-        return night(m) and m in other_minutes  # 夜间离线（采集器还活着）
+        return bool(v and v[1])              # 在线且不在用（离线不算休息候选）
 
     m0 = (now // 60) * 60          # 当前（未完整）分钟
     end_m = m0 - 60                # 最后一个完整分钟
@@ -346,17 +337,18 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int, kind
         if hit:
             trans.append((kind, since, hit[0]))
             resting = False
-        elif _portable(name):
-            # 手机/平板白天长时间离线：人带出门，WiFi 上再也看不到繁忙分钟。
-            # 夜间离线（关机/飞行模式）继续算休息。
-            last_on = max((m for m, v in rows.items() if v[1]), default=0)
-            if last_on and not night(m0):
-                off_min = (m0 - last_on) // 60
-                alive = sum(1 for m in range(m0 - 900, m0, 60) if m in other_minutes) >= 10
-                if off_min >= OFFLINE_END_MIN and alive and last_on >= since + 1800:
-                    trans.append((kind, since, last_on))
-                    resting = False
-    return resting, since, trans, devkey, ""
+    # —— 「离开」段（仅便携设备）：不在休息时长时间无采样（用户 2026-12-06 定） ——
+    if away:
+        back = min((m for m, v in rows.items() if v and v[1] and m > away_since), default=0)
+        if back:
+            trans.append(("away", away_since, back))
+            away, away_since = False, 0
+    if not away and not resting and _portable(name):
+        last_on = max((m for m, v in rows.items() if v and v[1]), default=0)
+        if last_on and (m0 - last_on) >= AWAY_MIN * 60:
+            away, away_since = True, last_on + 60
+            trans.append(("away", away_since, 0))
+    return resting, since, away, away_since, trans, devkey, ""
 
 
 def _device_keys(conn, now: int, name: str, devkey: str | None = None) -> set:
@@ -379,8 +371,9 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     dks = _device_keys(conn, now, name, devkey or st.get("devkey"))
     if not dks:
         return dict(st), "none", "", [], f"未找到设备 {name}"
-    resting, since, trans, dvk, _ = _device_eval(
-        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "iphone")
+    resting, since, away, away_since, trans, dvk, _ = _device_eval(
+        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0),
+        bool(st.get("away")), int(st.get("away_since") or 0), "iphone")
 
     # 单设备起止通报已停用（2026-12-04 用户要求）：状态机照常运行更新 resting/since，
     # 但不再推送；只保留全员休息通报（action=allrest）
@@ -393,6 +386,7 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     action = "allrest" if arev else "none"
 
     new_state = {"devkey": dvk, "name": name, "resting": resting,
+                 "away": away, "away_since": away_since if away else 0,
                  "all_resting": all_resting, "all_since": all_since if all_resting else 0,
                  "since": since if resting else 0, "checked_at": now}
     return new_state, action, message, trans, ""
@@ -404,9 +398,11 @@ def evaluate_named(conn, now: int, name: str, st: dict):
     dks = _device_keys(conn, now, name, st.get("devkey"))
     if not dks:
         return dict(st), [], f"未找到设备 {name}"
-    resting, since, trans, dvk, _ = _device_eval(
-        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0), "win")
+    resting, since, away, away_since, trans, dvk, _ = _device_eval(
+        conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0),
+        bool(st.get("away")), int(st.get("away_since") or 0), "win")
     return ({"devkey": dvk, "name": name, "resting": resting,
+             "away": away, "away_since": away_since if away else 0,
              "since": since if resting else 0, "checked_at": now}, trans, "")
 
 

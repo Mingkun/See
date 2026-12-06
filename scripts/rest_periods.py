@@ -69,6 +69,8 @@ def backfill(conn: sqlite3.Connection, now: int) -> None:
         t += STEP
     if st.get("resting") and st.get("since"):
         record(conn, "iphone", int(st["since"]), 0)
+    if st.get("away") and st.get("away_since"):
+        record(conn, "away", int(st["away_since"]), 0)
     if st.get("all_resting") and st.get("all_since"):
         record(conn, "all", int(st["all_since"]), 0)
     conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
@@ -124,6 +126,7 @@ def _reconcile(conn, state: dict, now: int) -> None:
     win = state.get("win") if isinstance(state.get("win"), dict) else {}
     for kind, flag, since in (
             ("iphone", state.get("resting"), state.get("since")),
+            ("away", state.get("away"), state.get("away_since")),
             ("all", state.get("all_resting"), state.get("all_since")),
             ("win", win.get("resting"), win.get("since"))):
         conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts=0", (kind,))
@@ -166,7 +169,9 @@ def stats(days: int = 7, now: int | None = None) -> dict:
             ("all", "全员休息", bool(state.get("all_resting")),
              int(state.get("all_since") or 0)),
             ("win", str(win.get("name") or rw.WIN_NAME),
-             bool(win.get("resting")), int(win.get("since") or 0))):
+             bool(win.get("resting")), int(win.get("since") or 0)),
+            ("away", str(state.get("name") or rw.TARGET_NAME),
+             bool(state.get("away")), int(state.get("away_since") or 0))):
         periods = []
         for k, s, e in rows:
             if k != kind:
