@@ -962,6 +962,9 @@ def api_config():
     # 使用时间线：多选设备（devkey 列表）+ 周期持久化，App/网页重开后恢复勾选
     if isinstance(data.get('ugDevs'), list):
         cfg['ugDevs'] = [str(x)[:64] for x in data['ugDevs'] if x][:8]
+    # 休息监控：独立的设备选择（与使用时间线分开；未设置时回退 ugDevs）
+    if isinstance(data.get('restDevs'), list):
+        cfg['restDevs'] = [str(x)[:64] for x in data['restDevs'] if x][:16]
     # 使用时间线：自动选全部苹果设备（默认开；用户手动勾选后前端置 false 持久化）
     if 'ugAuto' in data:
         cfg['ugAuto'] = bool(data['ugAuto'])

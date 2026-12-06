@@ -1,10 +1,10 @@
 {
-  "versionCode": 218,
-  "versionName": "3.107",
-  "size": 2146486,
-  "md5": "6fc7926d39238184a709f36631fd1715",
-  "note": "「是否在用」判定统一为服务端休息判定一套代码：时间线/分析页分时/最近10分钟卡全部消费 rest_watch 结果，前端不再有判定阈值",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.107.apk",
-  "apk": "see-android-v3.107.apk",
-  "updated": 1796555484
+  "versionCode": 219,
+  "versionName": "3.108",
+  "size": 2147666,
+  "md5": "0a154d2e8254d2198994c5991ea397bc",
+  "note": "休息监控设备选择与使用时间线分开：休息页顶部新增全宽折叠卡，勾选参与判定的设备（iPhone 为固定目标），改动约10分钟生效",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.108.apk",
+  "apk": "see-android-v3.108.apk",
+  "updated": 1796597884
 }

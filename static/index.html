@@ -424,6 +424,14 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
 </div>
 
 <div id="viewRest" style="display:none">
+  <details class="card" id="restDevsCard" style="margin-bottom:var(--sp-3)">
+    <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px">
+      <span class="k">🎛 休息监控设备</span>
+      <span class="sub" id="rdCount" style="font-size:11px">读取中…</span>
+    </summary>
+    <div class="sub" style="font-size:11.5px;line-height:1.6;margin:6px 0 8px">勾选参与「全员休息 / 最后休息设备」判定的设备，与使用时间线的选择互不影响；iPhone 为固定监控目标。改动保存后约 10 分钟内按新名单判定。</div>
+    <div id="rdList" style="display:flex;flex-wrap:wrap;gap:6px 12px"><span class="sub" style="font-size:12px">读取中…</span></div>
+  </details>
   <div class="cards">
     <div class="card"><div class="k">🛌 全员休息</div><div class="v" id="rAllState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllSub">–</div></div>
     <div class="card"><div class="k">全员休息 今日</div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
@@ -580,8 +588,61 @@ function restBars(id, days){
   });
   el.innerHTML = out;
 }
+var RD = { devs: [], sel: {} };
+function rdLoad(){
+  Promise.all([
+    apiFetch(API + '/gw/keys?days=2').then(function(r){ return r.json(); }),
+    apiFetch(API + '/config').then(function(r){ return r.json(); })
+  ]).then(function(a){
+    var kd = a[0] || {}, cd = a[1] || {}, cfg = cd.cfg || {};
+    var sel = (cfg.restDevs && cfg.restDevs.length) ? cfg.restDevs : (cfg.ugDevs || []);
+    RD.sel = {};
+    (sel || []).forEach(function(k){ if (k) RD.sel[k] = true; });
+    RD.devs = (kd.keys || []).map(function(k){ return { key: k.key, name: k.name || k.key }; });
+    rdRender();
+  }).catch(function(){
+    var c = document.getElementById('rdCount'); if (c) c.textContent = '读取失败';
+  });
+}
+function rdRender(){
+  var box = document.getElementById('rdList'); if (!box) return;
+  var cnt = document.getElementById('rdCount');
+  var n = 0, h = '';
+  RD.devs.forEach(function(d){
+    var nm = String(d.name || d.key);
+    var tgt = /iPhone 16 Pro/i.test(nm);
+    var on = tgt || RD.sel[d.key];
+    if (on && !tgt) n++;
+    h += '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;background:#f6f8fa;border:1px solid var(--line);border-radius:14px;padding:4px 10px;cursor:' + (tgt ? 'default' : 'pointer') + '">'
+      + '<input type="checkbox"' + (on ? ' checked' : '') + (tgt ? ' disabled' : '') + ' data-rdkey="' + escA(d.key) + '" onchange="rdToggle(this)">'
+      + '<span>' + esc(cutName(nm, 12)) + (tgt ? ' <span class="sub" style="font-size:10px">目标</span>' : '') + '</span></label>';
+  });
+  if (!RD.devs.length) h = '<span class="sub" style="font-size:12px">近 2 天没有设备记录</span>';
+  box.innerHTML = h;
+  if (cnt) cnt.textContent = RD.devs.length ? ('已选 ' + (n + 1) + ' 台（含 iPhone 目标）') : '无设备';
+}
+function rdToggle(el){
+  var k = el.getAttribute('data-rdkey');
+  if (!k) return;
+  if (el.checked) RD.sel[k] = true; else delete RD.sel[k];
+  var cnt = document.getElementById('rdCount');
+  if (cnt) cnt.textContent = '保存中…';
+  apiFetch(API + '/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ restDevs: Object.keys(RD.sel) }) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (d && d.ok){ if (cnt) cnt.textContent = '已保存 · 下次检查（≤10 分钟）生效'; }
+      else { rdFail(el, k, cnt); }
+    })
+    .catch(function(){ rdFail(el, k, cnt); });
+}
+function rdFail(el, k, cnt){
+  if (cnt) cnt.textContent = '保存失败';
+  el.checked = !el.checked;
+  if (el.checked) RD.sel[k] = true; else delete RD.sel[k];
+}
 function loadRest(){
   restStop();
+  rdLoad();
   apiFetch(API+'/rest-stats?days=7').then(function(r){ return r.json(); }).then(function(d){
     if (!d.ok) throw new Error(d.error || '加载失败');
     var k = d.kinds || {}, iph = k.iphone || {today:{sec:0,count:0,longest:0}}, all = k.all || {today:{sec:0,count:0,longest:0}}, win = k.win || {today:{sec:0,count:0,longest:0}}, away = k.away || {resting:false,since:0,recent:[]};

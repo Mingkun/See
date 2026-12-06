@@ -164,7 +164,9 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
 def _device_groups(conn, now: int, exclude: set):
     """时间线选中列表展开为 [(显示名, devkey 集合)]（按名字聚合抗换 IP；排除监控目标）。"""
     try:
-        devs = (json.load(open(UGDEVS_FILE, encoding="utf-8")) or {}).get("ugDevs") or []
+        cfgd = json.load(open(UGDEVS_FILE, encoding="utf-8")) or {}
+        # 休息监控独立设备选择（2026-12-07 与使用时间线分开）；未设置时回退 ugDevs
+        devs = cfgd.get("restDevs") or cfgd.get("ugDevs") or []
     except Exception:
         devs = []
     try:
