@@ -2283,25 +2283,36 @@ function ugMsg(t){ var e = document.getElementById('ugSub'); if (e) e.textConten
    16.5KB、全程零个 ≥20K 样本），5-20K 流量是背景不是使用（已知代理使用时段与深夜形态无差）；
    取 20KB：贴噪声上限之上，真实内容消费（网页/视频/下载）必触发；若日后零星误亮抬到 25-30K。 */
 var UG_POLICY = [
-  { match: /^windows 11/i, burst: 100000 },
-  { match: /^windows 10/i, burst: 100000 },
+  { match: /^windows 11/i, burst: 100000, iu: 200000, id: 200000 },
+  { match: /^windows 10/i, burst: 100000, iu: 200000, id: 200000 },
   { match: /^电脑/, burst: 20000 },
-  { match: /windows/i, burst: 100000 }
+  { match: /windows/i, burst: 100000, iu: 200000, id: 200000 }
 ];
 var UG_HUMAN_RATIO = 0.045;  // 交互签名线：突发桶上行合计 < 4.5%×下行 = 纯下载/后台（ACK 实测 2-4%），判无人
 var UG_INTER_UP = 30000, UG_INTER_DOWN = 30000, UG_INTER_RATIO = 0.20;  // 持续交互（游戏/语音/聊天）：10 分钟桶双向 ≥30KB 且上行占比 ≥20%
+var UG_INTER_MAX = 3.0;  // 上行不得超过下行 3 倍：纯上传/同步后台不算人在用（2026-12-06 与休息判定同步）
 function ugBurstMin(d){
   var nm = String(d && (d.name || d.ip || d.key) || '');
   for (var i = 0; i < UG_POLICY.length; i++)
     if (UG_POLICY[i].match.test(nm)) return UG_POLICY[i].burst;
   return 0;
 }
-function ugVerdict(b, bmin){
+function ugInterCfg(d){
+  // 按设备的持续交互门槛（字节/10 分钟桶）：Windows 200KB=20KB/分钟，
+  // 滤掉云同步保活的 6-12KB/分钟双向 chatter（2026-12-06 与 rest-policy 同步）
+  var nm = String(d && (d.name || d.ip || d.key) || '');
+  for (var i = 0; i < UG_POLICY.length; i++)
+    if (UG_POLICY[i].match.test(nm)) return [UG_POLICY[i].iu || UG_INTER_UP, UG_POLICY[i].id || UG_INTER_DOWN];
+  return [UG_INTER_UP, UG_INTER_DOWN];
+}
+function ugVerdict(b, bmin, iu, id){
   if (bmin){
     if (!b || !b[0]) return { t: '无数据', used: 0 };
     var mxd = b[9] || 0, sumU = b[10] || 0, sumD = b[11] || 0;
     var human = mxd >= bmin && sumU >= UG_HUMAN_RATIO * Math.max(sumD, 1);
-    var inter = sumU >= UG_INTER_UP && sumD >= UG_INTER_DOWN && sumU >= UG_INTER_RATIO * Math.max(sumD, 1);
+    var inter = sumU >= (iu || UG_INTER_UP) && sumD >= (id || UG_INTER_DOWN)
+      && sumU >= UG_INTER_RATIO * Math.max(sumD, 1)
+      && sumU <= UG_INTER_MAX * Math.max(sumD, 1);
     return human
       ? { t: '有人使用（突发+交互）', used: 1 }
       : (inter
@@ -2562,10 +2573,10 @@ function ugRender(j){
     var yc = padT + r * rh + rh / 2;
     p.push('<rect x="2" y="' + (yc - chip / 2).toFixed(1) + '" width="' + chip + '" height="' + chip + '" rx="1.5" fill="' + col + '"/>');
     p.push('<text x="' + (chip + 6) + '" y="' + (yc + lf / 2 - 1).toFixed(1) + '" font-size="' + lf + '" fill="#1f2630">' + esc(nm) + '</text>');
-    var row2 = [], bmin = ugBurstMin(d);
+    var row2 = [], bmin = ugBurstMin(d), icfg = ugInterCfg(d);
     for (var c = 0; c < nb; c++){
       var b = (d.bk || [])[c];
-      var v = ugVerdict(b, bmin);
+      var v = ugVerdict(b, bmin, icfg[0], icfg[1]);
       row2.push({ b: b, v: v, t0: frm + c * 600 });
       var x0 = padL + c * bw, w2 = Math.max(bw - 0.4, 0.8);
       var fill = !b ? '#eef2f7' : (v.used ? col : '#c3ccd8');
