@@ -1,10 +1,10 @@
 {
-  "versionCode": 217,
-  "versionName": "3.106",
-  "size": 2147902,
-  "md5": "d90e63bd7f5e11db3c2eea2fb265d236",
-  "note": "使用时间线与休息判定同步：Windows 交互门槛 5KB→20KB/分钟、加上行≤3倍下行的平衡约束，云同步保活 chatter 不再判为在用",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.106.apk",
-  "apk": "see-android-v3.106.apk",
-  "updated": 1796554325
+  "versionCode": 218,
+  "versionName": "3.107",
+  "size": 2146486,
+  "md5": "6fc7926d39238184a709f36631fd1715",
+  "note": "「是否在用」判定统一为服务端休息判定一套代码：时间线/分析页分时/最近10分钟卡全部消费 rest_watch 结果，前端不再有判定阈值",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.107.apk",
+  "apk": "see-android-v3.107.apk",
+  "updated": 1796555484
 }

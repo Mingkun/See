@@ -23,6 +23,45 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 START_TS = time.time()
 _LAST_PRUNE = [0.0]
 
+import sys as _sys
+_sys.path.insert(0, os.path.join(ROOT, 'scripts'))
+import rest_watch as rest_mod  # 「是否在用」判定唯一实现（_busy_minutes + rest-policy.json）
+
+
+def _live_st(sts, now):
+    base = (int(now) // 60) * 60
+    return [sts.get(base - 600 + i * 60) for i in range(11)]
+
+
+def _unified_states(keys, name, frm, end):
+    """统一判定（唯一实现）：直接复用休息判定的 _busy_minutes 与 rest-policy.json。
+
+    返回 {分钟起点秒: 2 繁忙（人在用）/ 1 轻量（有流量未达门槛）/ 0 空闲（有采样零流量）}，
+    仅包含 present 分钟。时间线（usegrid.ub）、分析页（series.st）只消费这里的结果——
+    改判定阈值/规则只需改 rest_watch.py 或 rest-policy.json，所有视图自动跟随。
+    """
+    import sqlite3 as _sql
+    keys = set(keys or [])
+    if not keys:
+        return {}
+    conn = _sql.connect(f"file:{rest_mod.DB}?mode=ro", uri=True, timeout=20)
+    try:
+        busy = rest_mod._busy_minutes(conn, name, keys, frm, end)
+        marks = ','.join('?' * len(keys))
+        rows = conn.execute(
+            f'SELECT (ts/60)*60 m, MAX(present) p, SUM(up+down) s FROM gw_samples'
+            f' WHERE devkey IN ({marks}) AND ts>? AND ts<=? GROUP BY m',
+            list(keys) + [frm, end]).fetchall()
+    finally:
+        conn.close()
+    st = {}
+    for m, pres, totb in rows:
+        if not pres:
+            continue
+        m = int(m)
+        st[m] = 2 if m in busy else (1 if (totb or 0) > 0 else 0)
+    return st
+
 
 def load_config():
     cfg = {}
@@ -1466,9 +1505,15 @@ def api_gw_series():
             name = k.get('name') or ''
             ip = k.get('ip') or ''
     name = _load_names().get(key, name)
+    sts = _unified_states(mkeys, name, frm, end)
+    st = [sts.get(frm + i * 60) for i in range(n)]
+    try:
+        _th2, _is_burst = rest_mod._dev_policy(name)
+    except Exception:  # noqa: BLE001
+        _is_burst = False
     return jsonify(ok=True, key=key, name=name, ip=ip, frm=frm, now=now, end=end, minutes=n,
                    speed=speed, up=sup, down=sdn, present=pres, has=has,
-                   peak1=peak1)
+                   peak1=peak1, st=st, burst=1 if _is_burst else 0)
 
 
 def _ug_med(a):
@@ -1541,8 +1586,15 @@ def api_gw_usegrid():
             bk.append([n, round(med_u), round(med_d), round(ratio, 2), round(q, 2),
                        round(cv, 2), upsmall, round(mt * 10 * n), round(mt), round(mxd),
                        round(sum(us)), round(sum(ds))])
-        out.append({'key': key, 'name': ov.get(key, names.get(key, '')),
-                    'ip': ips.get(key, ''), 'bk': bk})
+        disp = ov.get(key, names.get(key, ''))
+        sts = _unified_states(_merge_keys(m, key), disp, frm, end)
+        ub = [None] * nb
+        for m2, v2 in sts.items():
+            i2 = (m2 - frm) // 600
+            if 0 <= i2 < nb:
+                ub[i2] = v2 if ub[i2] is None else max(ub[i2], v2)
+        out.append({'key': key, 'name': disp, 'ip': ips.get(key, ''),
+                    'bk': bk, 'ub': ub})
     return jsonify(ok=True, frm=frm, now=now, step=600, nb=nb, hours=hours, devs=out)
 
 
@@ -1588,6 +1640,14 @@ def api_gw_live():
     if link != 'wifi' and _wifi_only_default(name):
         link = 'wifi'
     link = _load_link_ov().get(key, link)
+    try:
+        sts10 = _unified_states(_merge_keys(_merge_map(), key), name, now - 660, now)
+    except Exception:  # noqa: BLE001
+        sts10 = {}
+    try:
+        _th3, _isb2 = rest_mod._dev_policy(name)
+    except Exception:  # noqa: BLE001
+        _isb2 = False
     samples = [[int(r['ts']), float(r['up'] or 0), float(r['down'] or 0),
                 1 if r['present'] else 0] for r in rows]
     on = [s for s in samples if s[3]]
@@ -1602,7 +1662,7 @@ def api_gw_live():
                    avg_down=(sum(s[2] for s in on) / len(on) if on else 0.0),
                    peak_up=(max(s[1] for s in on) if on else 0.0),
                    peak_down=(max(s[2] for s in on) if on else 0.0),
-                   samples=samples)
+                   samples=samples, st=_live_st(sts10, now), burst=(1 if _isb2 else 0))
 
 
 @app.route('/api/gw/plan', methods=['OPTIONS', 'POST'])
