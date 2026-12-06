@@ -48,6 +48,7 @@ HUMAN_RATIO = 0.045  # 「人在用」上行占比线：突发分钟上行合计
 INTER_UP = 5000      # 持续交互签名：单分钟上行 ≥5KB（后台心跳通常 <2KB）
 INTER_DOWN = 5000    # 持续交互签名：单分钟下行 ≥5KB（双向同时活跃）
 INTER_RATIO = 0.20   # 持续交互签名：上行占比 ≥20%（游戏/语音/聊天；纯下载 ACK 仅 2-4%）
+INTER_MAX_RATIO = 3.0  # 持续交互签名：上行不得超过下行的 3 倍（纯上传/云同步后台，实测 4-6 倍）
 INTER_MIN = 6        # 10 分钟窗口内 ≥6 个上述分钟才判「在用」（滤掉单分钟抖动）
 
 
@@ -89,11 +90,12 @@ def _policy(nm: str) -> dict:
       burst_kb    单次下行突发阈值(KB)；null=按分钟峰值 BUSY
       portable    会被人带离局域网（手机/平板）→ 白天长时间离线=结束休息
       human_ratio 突发分钟判「人在用」的上行占比线
-      inter_up/inter_down/inter_ratio/inter_min 持续交互签名
+      inter_up/inter_down/inter_ratio/inter_max_ratio/inter_min 持续交互签名
     """
     base = {"burst_kb": None, "portable": True, "human_ratio": HUMAN_RATIO,
             "inter_up": INTER_UP, "inter_down": INTER_DOWN,
-            "inter_ratio": INTER_RATIO, "inter_min": INTER_MIN}
+            "inter_ratio": INTER_RATIO, "inter_max_ratio": INTER_MAX_RATIO,
+            "inter_min": INTER_MIN}
     low = str(nm).lower()
     if low.startswith("windows"):
         base.update(burst_kb=100, portable=False)
@@ -140,12 +142,18 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
             if maxd >= th and su >= pol["human_ratio"] * max(sd, 1):
                 busy.add(m)
             elif (su >= pol["inter_up"] and sd >= pol["inter_down"]
-                  and su >= pol["inter_ratio"] * max(sd, 1)):
+                  and su >= pol["inter_ratio"] * max(sd, 1)
+                  and su <= pol["inter_max_ratio"] * max(sd, 1)):
                 inter.append(m)
-        # 低带宽持续交互（游戏/语音/聊天）：双向持续小流量且上行占比高；须足够多分钟才算，
-        # 避免把偶发心跳/单次同步误判成人在用
-        if len(inter) >= pol["inter_min"]:
-            busy.update(inter)
+        # 低带宽持续交互（游戏/语音/聊天）：双向流量且方向大致平衡（上行最多 3 倍下行）。
+        # 纯上传型后台（云盘同步/备份，实测上行是下行的 4-6 倍）不算人在用。
+        # 判定按 10 分钟桶：同一桶内 ≥inter_min 个这样的分钟才算，避免把偶发同步/心跳算进来。
+        buckets: dict = {}
+        for m in inter:
+            buckets.setdefault(m // 600, []).append(m)
+        for ms in buckets.values():
+            if len(ms) >= pol["inter_min"]:
+                busy.update(ms)
         return busy
     rows = conn.execute(
         f"SELECT (ts/60)*60 m, MAX(up+down) p FROM gw_samples WHERE devkey IN ({marks})"
