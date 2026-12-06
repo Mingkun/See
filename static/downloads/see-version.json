@@ -1,10 +1,10 @@
 {
-  "versionCode": 214,
-  "versionName": "3.103",
-  "size": 2147358,
-  "md5": "263cef542e5cbf9b6ca193f738eb0f24",
-  "note": "新增「离开」状态：便携设备掉线前在休息则继续算休息，掉线前在用则记为离开（时间线灰色）；离线不再被当作休息候选",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.103.apk",
-  "apk": "see-android-v3.103.apk",
-  "updated": 1796527015
+  "versionCode": 215,
+  "versionName": "3.104",
+  "size": 2147354,
+  "md5": "b63ad8404e71e17b79e3232f3900d9c5",
+  "note": "休息页卡片顺序调整：全员休息两张卡放到第一行；新增离开状态（v3.103）后续版",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.104.apk",
+  "apk": "see-android-v3.104.apk",
+  "updated": 1796527552
 }

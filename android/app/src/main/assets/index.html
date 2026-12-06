@@ -425,22 +425,22 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
 
 <div id="viewRest" style="display:none">
   <div class="cards">
-    <div class="card"><div class="k">😴 iPhone 当前</div><div class="v" id="rIphState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphSub">加载中…</div></div>
-    <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
     <div class="card"><div class="k">🛌 全员休息</div><div class="v" id="rAllState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllSub">–</div></div>
     <div class="card"><div class="k">全员休息 今日</div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
+    <div class="card"><div class="k">😴 iPhone 当前</div><div class="v" id="rIphState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphSub">加载中…</div></div>
+    <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
     <div class="card"><div class="k">🖥 <span id="rWinName">Windows 11</span> 当前</div><div class="v" id="rWinState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinSub">加载中…</div></div>
     <div class="card"><div class="k"><span id="rWinName2">Windows 11</span> 今日休息</div><div class="v" id="rWinToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinTodaySub">–</div></div>
   </div>
   <div class="panel">
     <div class="pt"><span>📅 近 7 天休息时长</span><span class="sub">iPhone / Windows 11 / 全员</span></div>
     <div class="pbody">
-      <div class="sec" style="margin-top:0">iPhone</div>
+      <div class="sec" style="margin-top:0">全员休息</div>
+      <div class="rest-bars" id="rAllBars"></div>
+      <div class="sec">iPhone</div>
       <div class="rest-bars" id="rIphBars"></div>
       <div class="sec">Windows 11</div>
       <div class="rest-bars" id="rWinBars"></div>
-      <div class="sec">全员休息</div>
-      <div class="rest-bars" id="rAllBars"></div>
     </div>
   </div>
   <div class="panel">
