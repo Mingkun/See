@@ -26,6 +26,7 @@ SCHEMA = (
 )
 BACKFILL_KEY = "backfill_v2"
 WIN_BACKFILL_KEY = "win_backfill_v2"
+LAST_BACKFILL_KEY = "last_backfill_v1"
 STEP = 600
 
 
@@ -111,6 +112,35 @@ def _backfill_win(conn, now: int) -> None:
     conn.commit()
 
 
+def _backfill_last(conn, now: int, name: str) -> None:
+    """全员休息「最后休息设备」台账：首次查询时按 10 分钟步长重放最近 24 小时。"""
+    if not name:
+        return
+    row = conn.execute("SELECT v FROM rest_meta WHERE k=?", (LAST_BACKFILL_KEY,)).fetchone()
+    if row:
+        return
+    st: dict = {}
+    t = ((now - 24 * 3600 + STEP - 1) // STEP) * STEP
+    while t <= now:
+        try:
+            st2, trans, note = rw.evaluate_named(conn, t, name, st, kind="last")
+        except Exception:  # noqa: BLE001
+            t += STEP
+            continue
+        if not note:
+            for k2, s0, e0 in trans:
+                record(conn, k2, s0, e0)
+            st = st2
+        t += STEP
+    if st.get("resting") and st.get("since"):
+        record(conn, "last", int(st["since"]), 0)
+    if st.get("away") and st.get("away_since"):
+        record(conn, "last_away", int(st["away_since"]), 0)
+    conn.execute("INSERT OR REPLACE INTO rest_meta(k,v) VALUES(?,?)",
+                 (LAST_BACKFILL_KEY, str(now)))
+    conn.commit()
+
+
 def _load_state() -> dict:
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
@@ -124,11 +154,13 @@ def _reconcile(conn, state: dict, now: int) -> None:
     """进行中的时段以实时状态文件为准；线上状态否定的尾部回放段一并清掉。"""
     checked = int(state.get("checked_at") or 0)
     win = state.get("win") if isinstance(state.get("win"), dict) else {}
+    last = state.get("last") if isinstance(state.get("last"), dict) else {}
     for kind, flag, since in (
             ("iphone", state.get("resting"), state.get("since")),
             ("away", state.get("away"), state.get("away_since")),
             ("all", state.get("all_resting"), state.get("all_since")),
-            ("win", win.get("resting"), win.get("since"))):
+            ("win", win.get("resting"), win.get("since")),
+            ("last", last.get("resting"), last.get("since"))):
         conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts=0", (kind,))
         if flag and since:
             conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts>?",
@@ -153,8 +185,11 @@ def stats(days: int = 7, now: int | None = None) -> dict:
         backfill(conn, now)
         _backfill_win(conn, now)
         state = _load_state()
+        _backfill_last(conn, now, str((state.get("last") or {}).get("name")
+                                     or state.get("all_last_dev") or ""))
         _reconcile(conn, state, now)
         win = state.get("win") if isinstance(state.get("win"), dict) else {}
+        last = state.get("last") if isinstance(state.get("last"), dict) else {}
         day0 = _local_day0(now)
         frm = day0 - (days - 1) * 86400
         rows = conn.execute(
@@ -171,7 +206,9 @@ def stats(days: int = 7, now: int | None = None) -> dict:
             ("win", str(win.get("name") or rw.WIN_NAME),
              bool(win.get("resting")), int(win.get("since") or 0)),
             ("away", str(state.get("name") or rw.TARGET_NAME),
-             bool(state.get("away")), int(state.get("away_since") or 0))):
+             bool(state.get("away")), int(state.get("away_since") or 0)),
+            ("last", str(last.get("name") or state.get("all_last_dev") or "最后休息设备"),
+             bool(last.get("resting")), int(last.get("since") or 0))):
         periods = []
         for k, s, e in rows:
             if k != kind:

@@ -431,6 +431,8 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
     <div class="card"><div class="k">🖥 <span id="rWinName">Windows 11</span> 当前</div><div class="v" id="rWinState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinSub">加载中…</div></div>
     <div class="card"><div class="k"><span id="rWinName2">Windows 11</span> 今日休息</div><div class="v" id="rWinToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinTodaySub">–</div></div>
+    <div class="card"><div class="k">📱 <span id="rLastName">最后休息设备</span> 当前</div><div class="v" id="rLastState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rLastSub">加载中…</div></div>
+    <div class="card"><div class="k"><span id="rLastName2">最后休息设备</span> 今日休息</div><div class="v" id="rLastToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rLastTodaySub">–</div></div>
   </div>
   <div class="panel">
     <div class="pt"><span>📅 近 7 天休息时长</span><span class="sub">iPhone / Windows 11 / 全员</span></div>
@@ -607,6 +609,15 @@ function loadRest(){
     document.getElementById('rWinToday').textContent = restDur(win.today.sec);
     document.getElementById('rWinTodaySub').textContent = win.today.count
       ? (win.today.count+' 段 · 最长 '+restDur(win.today.longest)) : '今天还没休息';
+    var last = k.last || {resting:false,since:0,label:'',today:{sec:0,count:0,longest:0}};
+    if (last.label){ document.getElementById('rLastName').textContent = last.label; document.getElementById('rLastName2').textContent = last.label; }
+    document.getElementById('rLastState').textContent = last.resting ? '休息中' : '使用中';
+    document.getElementById('rLastSub').textContent = last.resting && last.since
+      ? ('自 '+restHM(last.since)+' 起 · 已 '+restDur(d.now-last.since))
+      : '现在没有休息';
+    document.getElementById('rLastToday').textContent = restDur(last.today.sec);
+    document.getElementById('rLastTodaySub').textContent = last.today.count
+      ? (last.today.count+' 段 · 最长 '+restDur(last.today.longest)) : '今天还没休息';
     restBars('rIphBars', iph.days || []);
     restBars('rWinBars', win.days || []);
     restBars('rAllBars', all.days || []);

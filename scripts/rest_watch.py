@@ -215,13 +215,16 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
         if not alive:
             return [], all_resting, all_since, info
         last_busy = 0
+        last_dev = ""
         for nm, keys in groups:
             bm = _busy_minutes(conn, nm, keys, now - LOOKBACK, now)
             if bm:
-                last_busy = max(last_busy, max(bm) + 60)
+                if max(bm) + 60 > last_busy:
+                    last_busy = max(bm) + 60
+                    last_dev = nm
         all_since = last_busy or win_lo
         all_resting = True
-        info = ("start", all_since, 0)
+        info = ("start", all_since, 0, last_dev)
         events.append(f"😴 全员休息：选中 {len(groups)} 台设备全部空闲（自 {fmt_hm(all_since)} 起）")
     else:
         if busy_now:
@@ -338,16 +341,17 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
             trans.append((kind, since, hit[0]))
             resting = False
     # —— 「离开」段（仅便携设备）：不在休息时长时间无采样（用户 2026-12-06 定） ——
+    awayk = "away" if kind == "iphone" else kind + "_away"
     if away:
         back = min((m for m, v in rows.items() if v and v[1] and m > away_since), default=0)
         if back:
-            trans.append(("away", away_since, back))
+            trans.append((awayk, away_since, back))
             away, away_since = False, 0
     if not away and not resting and _portable(name):
         last_on = max((m for m, v in rows.items() if v and v[1]), default=0)
         if last_on and (m0 - last_on) >= AWAY_MIN * 60:
             away, away_since = True, last_on + 60
-            trans.append(("away", away_since, 0))
+            trans.append((awayk, away_since, 0))
     return resting, since, away, away_since, trans, devkey, ""
 
 
@@ -380,19 +384,23 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     arev, all_resting, all_since, ainfo = all_rest_events(
         conn, now, name, dks,
         bool(st.get("all_resting")), int(st.get("all_since") or 0))
+    last_dev = str(st.get("all_last_dev") or "")
     if ainfo:
         trans.append(("all", ainfo[1], ainfo[2]))
+        if ainfo[0] == "start" and len(ainfo) > 3 and ainfo[3]:
+            last_dev = str(ainfo[3])
     message = "\n".join(m for m in arev if m)
     action = "allrest" if arev else "none"
 
     new_state = {"devkey": dvk, "name": name, "resting": resting,
                  "away": away, "away_since": away_since if away else 0,
                  "all_resting": all_resting, "all_since": all_since if all_resting else 0,
+                 "all_last_dev": last_dev,
                  "since": since if resting else 0, "checked_at": now}
     return new_state, action, message, trans, ""
 
 
-def evaluate_named(conn, now: int, name: str, st: dict):
+def evaluate_named(conn, now: int, name: str, st: dict, kind: str = "win"):
     """任意设备休息判定（同一份 _device_eval；kind 决定台账分类）。"""
     st = dict(st or {})
     dks = _device_keys(conn, now, name, st.get("devkey"))
@@ -400,7 +408,7 @@ def evaluate_named(conn, now: int, name: str, st: dict):
         return dict(st), [], f"未找到设备 {name}"
     resting, since, away, away_since, trans, dvk, _ = _device_eval(
         conn, now, name, dks, bool(st.get("resting")), int(st.get("since") or 0),
-        bool(st.get("away")), int(st.get("away_since") or 0), "win")
+        bool(st.get("away")), int(st.get("away_since") or 0), kind)
     return ({"devkey": dvk, "name": name, "resting": resting,
              "away": away, "away_since": away_since if away else 0,
              "since": since if resting else 0, "checked_at": now}, trans, "")
@@ -425,6 +433,13 @@ def main() -> int:
     if not wnote:
         trans += wtrans
         new_state["win"] = wst
+    last_name = str(st.get("all_last_dev") or "")
+    if last_name:
+        lst, ltrans, lnote = evaluate_named(
+            conn, now, last_name, st.get("last"), kind="last")
+        if not lnote:
+            trans += ltrans
+            new_state["last"] = lst
     conn.close()
     if trans and args.state_file == STATE_FILE:
         try:
