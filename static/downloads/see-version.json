@@ -1,10 +1,10 @@
 {
-  "versionCode": 219,
-  "versionName": "3.108",
-  "size": 2147666,
-  "md5": "0a154d2e8254d2198994c5991ea397bc",
-  "note": "休息监控设备选择与使用时间线分开：休息页顶部新增全宽折叠卡，勾选参与判定的设备（iPhone 为固定目标），改动约10分钟生效",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.108.apk",
-  "apk": "see-android-v3.108.apk",
-  "updated": 1796597884
+  "versionCode": 220,
+  "versionName": "3.109",
+  "size": 2147742,
+  "md5": "7e02e23552e002bc99003ab1b93e9227",
+  "note": "修复休息监控设备卡「读取失败」：页面首个脚本块因默认页签调用过早中断，导致设备选择变量未初始化；已改为全部脚本解析后执行",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.109.apk",
+  "apk": "see-android-v3.109.apk",
+  "updated": 1796613921
 }

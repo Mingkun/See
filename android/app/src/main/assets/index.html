@@ -565,7 +565,7 @@ function seeTab(w){
   if (w==='an') { anInit(); anLiveStart(); } else { anLiveStop(); }
   if (w==='rest') loadRest(); else restStop();
 }
-seeTab('an');    // 打开缺省显示分析页（防WebView恢复上次DOM状态停在别的标签）
+setTimeout(function(){ seeTab('an'); }, 0);   // 延迟到全部脚本块解析后再开分析页：块内同步调用会因 anInit 尚未定义而中断整个脚本块（REST_T/RD 等后续赋值全部不执行）
 /* ===== 休息统计 ===== */
 var REST_T = null;
 function restStop(){ if (REST_T) { clearTimeout(REST_T); REST_T = null; } }
@@ -590,6 +590,7 @@ function restBars(id, days){
 }
 var RD = { devs: [], sel: {} };
 function rdLoad(){
+  if (!RD) RD = { devs: [], sel: {} };
   Promise.all([
     apiFetch(API + '/gw/keys?days=2').then(function(r){ return r.json(); }),
     apiFetch(API + '/config').then(function(r){ return r.json(); })
