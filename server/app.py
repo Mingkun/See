@@ -1510,13 +1510,51 @@ def api_gw_series():
     name = _load_names().get(key, name)
     sts = _unified_states(mkeys, name, frm, end)
     st = [sts.get(frm + i * 60) for i in range(n)]
+    # 休息标记：与 rest_watch 同口径，供流量负载分析把休息时段的柱子画成浅绿。
+    #   ① 繁忙 = st>=2；孤立 1-2 分钟繁忙按规则容忍（≥3 连续繁忙才算结束）
+    #   ② 夜间离线（23:00-08:59 无采样）计入休息；白天离线不算（出门不报）
+    #   ③ 连续 ≥10 分钟满足以上条件 = 休息
+    rest = [0] * n
+    _busy = [1 if (st[_i] is not None and st[_i] >= 2) else 0 for _i in range(n)]
+    _sm = list(_busy)
+    _i = 0
+    while _i < n:
+        if _busy[_i]:
+            _j = _i
+            while _j < n and _busy[_j]:
+                _j += 1
+            if _j - _i < 3:
+                for _k in range(_i, _j):
+                    _sm[_k] = 0
+            _i = _j
+        else:
+            _i += 1
+    _rs = -1
+    for _i in range(n + 1):
+        if _i < n:
+            _s = st[_i]
+            if _s is None:
+                _h = time.localtime(frm + _i * 60).tm_hour
+                _q = (_h >= 23) or (_h < 9)
+            else:
+                _q = (_sm[_i] == 0)
+        else:
+            _q = False
+        if _q:
+            if _rs < 0:
+                _rs = _i
+        else:
+            if _rs >= 0 and _i - _rs >= 10:
+                for _k in range(_rs, _i):
+                    rest[_k] = 1
+            _rs = -1
     try:
         _th2, _is_burst = rest_mod._dev_policy(name)
     except Exception:  # noqa: BLE001
         _is_burst = False
     return jsonify(ok=True, key=key, name=name, ip=ip, frm=frm, now=now, end=end, minutes=n,
                    speed=speed, up=sup, down=sdn, present=pres, has=has,
-                   peak1=peak1, st=st, burst=1 if _is_burst else 0)
+                   peak1=peak1, st=st, rest=rest, burst=1 if _is_burst else 0)
 
 
 def _ug_med(a):

@@ -1,10 +1,10 @@
 {
-  "versionCode": 223,
-  "versionName": "3.112",
-  "size": 2148938,
-  "md5": "88bf9bdb9db9ea857e0ad6560c754e07",
-  "note": "修复「休息监控设备」卡一直显示读取中：明细弹层列表与设备勾选列表 id 冲突（rdList），弹层改名 rdDialogList",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.112.apk",
-  "apk": "see-android-v3.112.apk",
-  "updated": 1796729570
+  "versionCode": 224,
+  "versionName": "3.113",
+  "size": 2217073,
+  "md5": "51714dea0ea79b32c1f3ed928c69b3d3",
+  "note": "流量负载分析：按休息判定（连续≥10分钟无繁忙，含夜间离线）的柱子改浅绿色，图例加休息",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.113.apk",
+  "apk": "see-android-v3.113.apk",
+  "updated": 1796731344
 }

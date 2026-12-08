@@ -380,7 +380,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
       <button type="button" onclick="anLoad()" class="btn">刷新</button>
     </div>
     <div class="pbody mt-1"><svg id="anChart" class="chart-svg"></svg><div id="anDetail"></div></div>
-    <div class="sub legend" id="anLeg3"><span class="c-busy">▬</span> 繁忙 · <span class="c-chill">▬</span> 轻量 · <span class="c-idle">▬</span> 空闲 · <span class="c-muted">▬</span> 无数据<br>繁忙:<span id="anDurBusy"></span>，轻量:<span id="anDurChill"></span><br>空闲:<span id="anDurIdle"></span>，无数据:<span id="anDurNone"></span></div>
+    <div class="sub legend" id="anLeg3"><span class="c-busy">▬</span> 繁忙 · <span class="c-chill">▬</span> 轻量 · <span style="color:#9fe3b5">▬</span> 休息 · <span class="c-idle">▬</span> 空闲 · <span class="c-muted">▬</span> 无数据<br>繁忙:<span id="anDurBusy"></span>，轻量:<span id="anDurChill"></span><br>空闲:<span id="anDurIdle"></span>，无数据:<span id="anDurNone"></span></div>
     <div class="scn" id="anScene"><div class="scn-ev">最近 10 分钟场景分析：等待采样…</div></div>
   </div>
   <div class="panel">
@@ -2699,7 +2699,7 @@ function anDur2(min){ var h = Math.floor(min / 60), m = min % 60; return h + 'H'
 function anFmtDur(min){ if (min < 60) return Math.round(min) + '分'; return Math.floor(min / 60) + '时' + (Math.round(min % 60) ? Math.round(min % 60) + '分' : ''); }
 function anRender(j){
   AN.last = j;
-  var sp = j.speed || [], pr = j.present || [], hs = j.has || [];
+  var sp = j.speed || [], pr = j.present || [], hs = j.has || [], rst = j.rest || null;
   var pk1 = j.peak1 || null;   // 该分钟最高的一次采样（老服务端没有则回退为格均值）
   var upA = j.up || null, dnA = j.down || null;   // 新服务端会分别给上行/下行，旧服务端回退为均分
   var n = sp.length || j.minutes || 1440;
@@ -2745,11 +2745,14 @@ function anRender(j){
     // 状态三档与「分时用量」一致：按峰值判 繁忙/轻量/空闲
     var isCur = (g === curG);
     var stv3 = (j.st && g < j.st.length) ? j.st[g] : null;
+    var isRest = !!(rst && rst[g] === 1);
     var tier = !any ? 'none' : (!pres ? 'off' : (stv3 == null ? 'idle' : (stv3 >= 2 ? 'busy' : (stv3 === 1 ? 'chill' : 'idle'))));
     tiers.push(tier === 'off' ? 'idle' : tier);   // 分时用量把不在线显示为空闲，时段卡同样并入
     gpks.push(pk);
     var stt = tier === 'none' ? '无数据' : (tier === 'off' ? '不在线' : (tier === 'busy' ? '繁忙' : (tier === 'chill' ? '轻量' : '空闲')));
+    if (isRest) stt += ' · 休息';
     var tfill = tier === 'busy' ? '#2563eb' : (tier === 'chill' ? '#16a34a' : '#69737f');
+    if (isRest) tfill = '#9fe3b5';   // 按休息判定（连续≥10分钟无繁忙）浅绿
     // 「不在线」在四档图例里并入「无数据」；未到时间的格子不计入任何档
     if (curG < 0 || g <= curG) durMin[tier === 'off' ? 'none' : tier] += G;
     var avUp = (upA && c) ? su / c : av / 2, avDn = (dnA && c) ? sd / c : av / 2;
@@ -2758,7 +2761,7 @@ function anRender(j){
     var rw = Math.max(bw - 0.4, 0.6).toFixed(2), fw = Math.max(bw, 0.6).toFixed(2);
     var curCls = isCur ? ' class="curblink"' : '';
     if (!any) p.push('<rect x="' + x0.toFixed(2) + '" y="' + padT + '" width="' + fw + '" height="' + ih + '" fill="#e9edf3"' + curCls + '/>');
-    else if (!pres) p.push('<rect x="' + x0.toFixed(2) + '" y="' + padT + '" width="' + fw + '" height="' + ih + '" fill="#d7e4ff"' + curCls + '/>');
+    else if (!pres) p.push('<rect x="' + x0.toFixed(2) + '" y="' + padT + '" width="' + fw + '" height="' + ih + '" fill="' + (isRest ? '#9fe3b5' : '#d7e4ff') + '"' + curCls + '/>');
     else if (pk > 0){
       // 柱高 = 该格合计峰值（不再按均值、也不再分上下行两段）
       var hTot = padT + ih - ytop;
