@@ -431,7 +431,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
         <button type="button" onclick="rdClose()" style="border:none;background:none;font-size:20px;color:#94a3b8;cursor:pointer;line-height:1">×</button>
       </div>
       <div class="sub" id="rdSummary" style="font-size:12px;color:#667085;margin-bottom:8px">–</div>
-      <div id="rdList" style="font-size:13px">加载中…</div>
+      <div id="rdDialogList" style="font-size:13px">加载中…</div>
       <div class="sub" style="font-size:11px;color:#94a3b8;margin-top:10px">口径：连续休息算一段；跨天的段按今日 00:00 起算</div>
     </div>
   </div>
@@ -606,7 +606,7 @@ function rDetail(kind, title){
   var m=document.getElementById('restDetailMask'); if(!m) return;
   m.style.display='flex';
   var tt=document.getElementById('rdTitle'); if(tt) tt.textContent=title||'今日明细';
-  var host=document.getElementById('rdList'); if(host) host.textContent='加载中…';
+  var host=document.getElementById('rdDialogList'); if(host) host.textContent='加载中…';
   var sm=document.getElementById('rdSummary'); if(sm) sm.textContent='–';
   apiFetch(API + '/rest-stats?days=1').then(function(r){ return r.json(); }).then(function(d){
     if(!d || !d.ok) throw new Error((d && d.error) || '加载失败');
@@ -624,7 +624,7 @@ function rDetail(kind, title){
     });
     host.innerHTML=h;
   }).catch(function(e){
-    if(host) host.innerHTML='<div class="sub" style="color:#b02a37;font-size:12px">加载失败：'+esc(String(e && e.message || e))+'</div>';
+    var host2=document.getElementById('rdDialogList'); if(host2) host2.innerHTML='<div class="sub" style="color:#b02a37;font-size:12px">加载失败：'+esc(String(e && e.message || e))+'</div>';
   });
 }
 function rAllTodayDetail(){ rDetail('all','全员休息 · 今日明细'); }
