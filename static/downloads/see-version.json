@@ -1,10 +1,10 @@
 {
-  "versionCode": 220,
-  "versionName": "3.109",
-  "size": 2147742,
-  "md5": "7e02e23552e002bc99003ab1b93e9227",
-  "note": "修复休息监控设备卡「读取失败」：页面首个脚本块因默认页签调用过早中断，导致设备选择变量未初始化；已改为全部脚本解析后执行",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.109.apk",
-  "apk": "see-android-v3.109.apk",
-  "updated": 1796613921
+  "versionCode": 221,
+  "versionName": "3.110",
+  "size": 2148730,
+  "md5": "c591ac194eb33fa933321caa4abde482",
+  "note": "休息页「全员休息 今日」卡可点击：弹出今日每段休息明细（起止时间、时长、进行中标识）",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.110.apk",
+  "apk": "see-android-v3.110.apk",
+  "updated": 1796710647
 }

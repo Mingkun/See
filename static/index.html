@@ -424,6 +424,17 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
 </div>
 
 <div id="viewRest" style="display:none">
+  <div id="restDetailMask" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)rdClose()">
+    <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:auto;padding:14px 16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+        <div style="font-weight:700;font-size:15px">全员休息 · 今日明细</div>
+        <button type="button" onclick="rdClose()" style="border:none;background:none;font-size:20px;color:#94a3b8;cursor:pointer;line-height:1">×</button>
+      </div>
+      <div class="sub" id="rdSummary" style="font-size:12px;color:#667085;margin-bottom:8px">–</div>
+      <div id="rdList" style="font-size:13px">加载中…</div>
+      <div class="sub" style="font-size:11px;color:#94a3b8;margin-top:10px">口径：选中设备全部空闲算一段；跨天的段按今日 00:00 起算</div>
+    </div>
+  </div>
   <details class="card" id="restDevsCard" style="margin-bottom:var(--sp-3)">
     <summary style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:10px">
       <span class="k">🎛 休息监控设备</span>
@@ -434,7 +445,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   </details>
   <div class="cards">
     <div class="card"><div class="k">🛌 全员休息</div><div class="v" id="rAllState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllSub">–</div></div>
-    <div class="card"><div class="k">全员休息 今日</div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
+    <div class="card" id="rAllTodayCard" style="cursor:pointer" onclick="rAllTodayDetail()"><div class="k">全员休息 今日 <span style="float:right;font-size:11px;color:#94a3b8">详情 ›</span></div><div class="v" id="rAllToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rAllTodaySub">–</div></div>
     <div class="card"><div class="k">😴 iPhone 当前</div><div class="v" id="rIphState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphSub">加载中…</div></div>
     <div class="card"><div class="k">iPhone 今日休息</div><div class="v" id="rIphToday" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rIphTodaySub">–</div></div>
     <div class="card"><div class="k">🖥 <span id="rWinName">Windows 11</span> 当前</div><div class="v" id="rWinState" style="font-size:var(--fs-lg)">–</div><div class="sub" id="rWinSub">加载中…</div></div>
@@ -587,6 +598,33 @@ function restBars(id, days){
     out += '<div class="rest-bar"><div class="rb"><i style="height:'+pct+'%'+(d.sec?'':';opacity:.22')+'"></i></div><b>'+lbl+'</b><span>'+d.d+'</span></div>';
   });
   el.innerHTML = out;
+}
+function restHMShort(ts){ if(!ts) return '–'; var d=new Date(ts*1000);
+  function p(n){return (n<10?'0':'')+n;} return p(d.getHours())+':'+p(d.getMinutes()); }
+function rdClose(){ var m=document.getElementById('restDetailMask'); if(m) m.style.display='none'; }
+function rAllTodayDetail(){
+  var m=document.getElementById('restDetailMask'); if(!m) return;
+  m.style.display='flex';
+  var host=document.getElementById('rdList'); if(host) host.textContent='加载中…';
+  var sm=document.getElementById('rdSummary'); if(sm) sm.textContent='–';
+  apiFetch(API + '/rest-stats?days=1').then(function(r){ return r.json(); }).then(function(d){
+    if(!d || !d.ok) throw new Error((d && d.error) || '加载失败');
+    var k=(d.kinds||{}).all||{}; var t=k.today||{}; var segs=k.today_segments||[];
+    if(sm) sm.textContent='今日 '+(t.count||0)+' 段 · 总时长 '+restDur(t.sec||0)+' · 最长 '+restDur(t.longest||0);
+    if(!host) return;
+    if(!segs.length){ host.innerHTML='<div class="sub" style="font-size:12px;color:#667085">今天还没有全员休息记录</div>'; return; }
+    var h='';
+    segs.forEach(function(sg){
+      var a=restHMShort(sg.s);
+      var b=sg.ongoing?'进行中':restHMShort(sg.e);
+      h+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #eef2f7">'
+        +'<span>'+a+' → '+b+(sg.ongoing?' <span style="color:#0f7b6c;font-size:11px">· 已 '+restDur(sg.sec)+'</span>':'')+'</span>'
+        +'<b style="font-variant-numeric:tabular-nums;white-space:nowrap">'+restDur(sg.sec)+'</b></div>';
+    });
+    host.innerHTML=h;
+  }).catch(function(e){
+    if(host) host.innerHTML='<div class="sub" style="color:#b02a37;font-size:12px">加载失败：'+esc(String(e && e.message || e))+'</div>';
+  });
 }
 var RD = { devs: [], sel: {} };
 function rdLoad(){

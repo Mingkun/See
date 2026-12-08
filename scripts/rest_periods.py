@@ -238,11 +238,19 @@ def stats(days: int = 7, now: int | None = None) -> dict:
             day_list.append({"d": d.strftime("%m-%d"), "sec": buckets[i]})
         recent = [{"s": s, "e": e, "sec": e - s}
                   for s, e in reversed(periods[-8:])]
+        # 今日全部分段（供休息页「全员休息 今日」点开查看：起止时间/时长/是否进行中）
+        today_segments = []
+        for s, e in periods:
+            if e > day0:
+                a = max(s, day0)
+                today_segments.append({"s": a, "e": e, "sec": e - a,
+                                       "ongoing": e >= now - 30})
         out[kind] = {
             "label": label, "resting": flag, "since": since,
             "today": {"sec": today_sec, "count": today_cnt, "longest": today_longest},
             "total": {"sec": total_sec, "count": total_cnt},
             "days": day_list, "recent": recent,
+            "today_segments": today_segments,
         }
     return {"now": now, "days": days, "kinds": out}
 
