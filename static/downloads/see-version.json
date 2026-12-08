@@ -1,10 +1,10 @@
 {
-  "versionCode": 221,
-  "versionName": "3.110",
-  "size": 2148730,
-  "md5": "c591ac194eb33fa933321caa4abde482",
-  "note": "休息页「全员休息 今日」卡可点击：弹出今日每段休息明细（起止时间、时长、进行中标识）",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.110.apk",
-  "apk": "see-android-v3.110.apk",
-  "updated": 1796710647
+  "versionCode": 222,
+  "versionName": "3.111",
+  "size": 2148918,
+  "md5": "b83b31509dd737d372f1a8dfe8b50e53",
+  "note": "休息页 iPhone/Windows/最后休息设备的「今日休息」卡也可点开明细（起止时间、时长、进行中）",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.111.apk",
+  "apk": "see-android-v3.111.apk",
+  "updated": 1796727601
 }
