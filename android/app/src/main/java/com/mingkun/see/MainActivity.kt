@@ -23,6 +23,7 @@ class MainActivity : Activity() {
     private var pendingApkSize = 0L
     private var pendingApkMd5 = ""
     private var chartFs = false
+    private var awaitingInstallPerm = false   // 去「允许安装未知应用」设置后返回，自动续上安装
     private var prevOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
     private fun toast(msg: String) {
@@ -176,8 +177,42 @@ class MainActivity : Activity() {
             install.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
             install.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             notifyInstall(install)
-            try { startActivity(install) } catch (_: Exception) {}
-        } catch (e: Exception) { e.printStackTrace() }
+            // 未知来源安装权限没开时，部分 ROM 的安装器会直接闪一下就消失（看起来「没反应」），
+            // 所以先检查并跳到授权页；用户回来后在 onResume 里自动重试。
+            if (android.os.Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+                awaitingInstallPerm = true
+                toast("请先允许「安装未知应用」，返回后会自动继续安装")
+                try {
+                    startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        android.net.Uri.parse("package:" + packageName)))
+                } catch (_: Exception) {
+                    toast("请到 设置 → 应用 → 特殊权限 → 安装未知应用 中允许本应用")
+                }
+                return
+            }
+            if (install.resolveActivity(packageManager) == null) {
+                toast("没找到系统安装器，请用浏览器直接下载安装")
+                return
+            }
+            try { startActivity(install) } catch (e: Exception) {
+                toast("启动安装器失败：" + (e.message ?: "未知错误") + "，已发通知，可下拉通知栏点「see 更新已下载」")
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+            toast("安装包处理失败：" + (e.message ?: "未知错误") + "，请用浏览器直接下载安装")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从「安装未知应用」授权页返回：权限已开则自动续上安装
+        if (awaitingInstallPerm) {
+            awaitingInstallPerm = false
+            if (android.os.Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) {
+                web.postDelayed({ openDownloadedApk() }, 300)
+            }
+        }
     }
 
     private fun notifyInstall(install: android.content.Intent) {

@@ -1,10 +1,10 @@
 {
-  "versionCode": 225,
-  "versionName": "3.114",
-  "md5": "d1af3b936ea3b3e7cdc51fe1afb3b3b1",
-  "size": 2149142,
+  "versionCode": 226,
+  "versionName": "3.115",
+  "md5": "ee7f8dc09b0aac699d0ac8e84149a275",
+  "size": 2149930,
   "url": "/see/downloads/see-android.apk",
-  "apk": "/see/downloads/see-android-v3.114.apk",
-  "note": "休息页：最后休息设备的当前/今日卡片增加「最后休息设备」说明，避免被设备名覆盖后看不出卡片含义",
-  "publishedAt": "2026-12-11 05:30"
+  "apk": "/see/downloads/see-android-v3.115.apk",
+  "note": "修复更新装不上：下载完成后先检查「允许安装未知应用」，未授权自动跳设置并在返回后继续安装；安装器启动失败不再静默",
+  "publishedAt": "2026-12-11 05:40"
 }
