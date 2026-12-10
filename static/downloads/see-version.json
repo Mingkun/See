@@ -1,10 +1,10 @@
 {
-  "versionCode": 227,
-  "versionName": "3.116",
-  "md5": "31a4b5c91f600ca2a51893d313838386",
+  "versionCode": 228,
+  "versionName": "3.117",
+  "md5": "cdd7e25a4a15c2d7e58bd0d479b0823e",
   "size": 2149934,
   "url": "/see/downloads/see-android.apk",
-  "apk": "/see/downloads/see-android-v3.116.apk",
-  "note": "底部标签栏顺序调整：休息移到最前（休息/监控/观察/分析）",
-  "publishedAt": "2026-12-11 05:50"
+  "apk": "/see/downloads/see-android-v3.117.apk",
+  "note": "标签栏顺序：休息、分析、监控、观察（本机）",
+  "publishedAt": "2026-12-11 05:55"
 }
