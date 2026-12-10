@@ -1,11 +1,11 @@
 {
-  "versionCode": 229,
-  "versionName": "3.118",
-  "md5": "ad275bdf0d239d1bc7f57f7641c0e98b",
-  "size": 2150142,
+  "versionCode": 230,
+  "versionName": "3.119",
+  "md5": "e02d49d8589fc4cce041882cb2194ee3",
+  "size": 2150738,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.118.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.119.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "修复 App 内更新下载地址为 undefined（apkUrl 字段缺失），下载前置校验+授权返回自动续装",
-  "publishedAt": "2026-12-11 06:02"
+  "note": "休息页设备卡双击可直接打开该设备的流量负载分析（复用分析页选设备与加载代码）",
+  "publishedAt": "2026-12-11 06:07"
 }
