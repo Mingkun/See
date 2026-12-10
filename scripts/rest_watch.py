@@ -190,9 +190,25 @@ def _device_groups(conn, now: int, exclude: set):
     return groups
 
 
+def _busy_clusters(busy_ms, lo: int, min_len: int = END_BUSY):
+    """繁忙分钟按 ≤10 分钟间隔聚簇，只返回 ≥min_len 分钟的簇（与单设备休息结束同口径）。
+
+    1-2 分钟的孤立抖动不算「人在用」——单设备休息的结束条件就是这么定的，
+    全员休息必须同口径，否则会出现「设备全休息中、全员却有人使用」的矛盾显示。
+    """
+    ms = sorted(m for m in busy_ms if m >= lo)
+    out = []
+    for m in ms:
+        if out and m - out[-1][-1] <= 600:
+            out[-1].append(m)
+        else:
+            out.append([m])
+    return [c for c in out if len(c) >= min_len]
+
+
 def all_rest_events(conn, now: int, target_name: str, target_keys: set,
                     all_resting: bool, all_since: int):
-    """全员休息状态机：全部空闲→启动（回溯最后繁忙分钟）；任一设备繁忙→结束。
+    """全员休息状态机：全部空闲→启动（回溯最后繁忙簇）；任一设备出现繁忙簇→结束。
 
     返回 (事件文本, all_resting, all_since, info)；info=("start"/"end", start, end) 供台账记录。
     """
@@ -207,9 +223,17 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
         bm = _busy_minutes(conn, nm, keys, win_lo, now)
         if bm:
             busy_now[nm] = bm
+    # 与单设备同口径：≥END_BUSY 个繁忙分钟的簇才算「人在用」；
+    # 孤立 1-2 分钟抖动既不结束全员休息，也不阻止重新开始。
+    lo_cl = int(all_since) if (all_resting and all_since) else win_lo
+    strong_now = {}
+    for nm, keys in groups:
+        cs = _busy_clusters(_busy_minutes(conn, nm, keys, lo_cl, now), lo_cl)
+        if cs:
+            strong_now[nm] = cs[0][0]
     events = []
     if not all_resting:
-        if busy_now:
+        if strong_now:
             return [], all_resting, all_since, info
         alive = conn.execute(
             "SELECT COUNT(*) FROM (SELECT DISTINCT (ts/60)*60 FROM gw_samples"
@@ -220,20 +244,22 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
         last_dev = ""
         for nm, keys in groups:
             bm = _busy_minutes(conn, nm, keys, now - LOOKBACK, now)
-            if bm:
-                if max(bm) + 60 > last_busy:
-                    last_busy = max(bm) + 60
-                    last_dev = nm
+            cs = _busy_clusters(bm, now - LOOKBACK)
+            # 有簇按簇尾回溯；没有簇（全是孤立抖动）回退到最后一个繁忙分钟
+            endm = cs[-1][-1] if cs else (max(bm) if bm else 0)
+            if endm and endm + 60 > last_busy:
+                last_busy = endm + 60
+                last_dev = nm
         all_since = last_busy or win_lo
         all_resting = True
         info = ("start", all_since, 0, last_dev)
         events.append(f"😴 全员休息：选中 {len(groups)} 台设备全部空闲（自 {fmt_hm(all_since)} 起）")
     else:
-        if busy_now:
-            wake = min(min(v) for v in busy_now.values())
+        if strong_now:
+            wake = min(strong_now.values())
             if all_since and wake < all_since:
                 wake = all_since
-            woke = "、".join(dict.fromkeys(busy_now.keys()))
+            woke = "、".join(dict.fromkeys(strong_now.keys()))
             dur = fmt_dur(wake - all_since) if all_since else "?"
             events.append(f"⏰ 全员休息结束：{woke} 于 {fmt_hm(wake)} 开始使用"
                           f"（全员休息 {dur}）")
