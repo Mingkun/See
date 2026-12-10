@@ -1,10 +1,10 @@
 {
-  "versionCode": 226,
-  "versionName": "3.115",
-  "md5": "ee7f8dc09b0aac699d0ac8e84149a275",
-  "size": 2149930,
+  "versionCode": 227,
+  "versionName": "3.116",
+  "md5": "31a4b5c91f600ca2a51893d313838386",
+  "size": 2149934,
   "url": "/see/downloads/see-android.apk",
-  "apk": "/see/downloads/see-android-v3.115.apk",
-  "note": "修复更新装不上：下载完成后先检查「允许安装未知应用」，未授权自动跳设置并在返回后继续安装；安装器启动失败不再静默",
-  "publishedAt": "2026-12-11 05:40"
+  "apk": "/see/downloads/see-android-v3.116.apk",
+  "note": "底部标签栏顺序调整：休息移到最前（休息/监控/观察/分析）",
+  "publishedAt": "2026-12-11 05:50"
 }
