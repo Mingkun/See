@@ -1,10 +1,11 @@
 {
-  "versionCode": 228,
-  "versionName": "3.117",
-  "md5": "cdd7e25a4a15c2d7e58bd0d479b0823e",
-  "size": 2149934,
-  "url": "/see/downloads/see-android.apk",
-  "apk": "/see/downloads/see-android-v3.117.apk",
-  "note": "标签栏顺序：休息、分析、监控、观察（本机）",
-  "publishedAt": "2026-12-11 05:55"
+  "versionCode": 229,
+  "versionName": "3.118",
+  "md5": "ad275bdf0d239d1bc7f57f7641c0e98b",
+  "size": 2150142,
+  "url": "https://5130599.best/see/downloads/see-android.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.118.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
+  "note": "修复 App 内更新下载地址为 undefined（apkUrl 字段缺失），下载前置校验+授权返回自动续装",
+  "publishedAt": "2026-12-11 06:02"
 }

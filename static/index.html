@@ -1017,10 +1017,15 @@ function checkUpdate(){
     .then(function(r){ return r.json(); })
     .then(function(d){
       if(!d || !d.versionCode){ o.textContent='获取版本信息失败'; return; }
+      // 兼容三种字段名：旧版只认 apkUrl，新版可能写 apk/url；相对路径补域名，
+      // 取不到地址时明确报错，绝不能再把 "undefined" 当 URL 传给下载线程。
+      var u = String(d.apkUrl || d.apk || d.url || '');
+      if(u && u.charAt(0)==='/') u = 'https://5130599.best' + u;
+      if(!u){ o.textContent='版本信息缺少下载地址（apkUrl）'; return; }
       if(Number(d.versionCode) > Number(SEE_VERCODE||0)){
         o.textContent = '发现新版本 v'+d.versionName;
-        if(window.SeeBridge && SeeBridge.confirmUpdate){ SeeBridge.confirmUpdate(String(d.versionName), String(d.apkUrl), Number(d.size||0), String(d.md5||'')); o.textContent='版本 v'+d.versionName+'：确认后开始下载，完成后自动弹出安装'; }
-        else o.textContent='请用浏览器下载：'+d.apkUrl;
+        if(window.SeeBridge && SeeBridge.confirmUpdate){ SeeBridge.confirmUpdate(String(d.versionName), u, Number(d.size||0), String(d.md5||'')); o.textContent='版本 v'+d.versionName+'：确认后开始下载，完成后自动弹出安装'; }
+        else o.textContent='请用浏览器下载：'+u;
       } else o.textContent='已是最新版本（v'+(d.versionName||'')+'）';
     })
     .catch(function(){ o.textContent='检查失败（需联网）'; });
