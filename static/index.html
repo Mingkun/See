@@ -640,9 +640,20 @@ function rdLoad(){
   ]).then(function(a){
     var kd = a[0] || {}, cd = a[1] || {}, cfg = cd.cfg || {};
     var sel = (cfg.restDevs && cfg.restDevs.length) ? cfg.restDevs : (cfg.ugDevs || []);
+    RD.devs = (kd.keys || []).map(function(k){ return { key: k.key, name: k.name || k.key }; });
+    var visible = {};
+    RD.devs.forEach(function(d){ visible[d.key] = true; });
     RD.sel = {};
     (sel || []).forEach(function(k){ if (k) RD.sel[k] = true; });
-    RD.devs = (kd.keys || []).map(function(k){ return { key: k.key, name: k.name || k.key }; });
+    // 配置里可能残留「幽灵键」：设备换 IP 后的旧 devkey、同名合并进主键的成员键。
+    // 它们在列表里没有对应芯片，用户既看不到也取消不掉，却仍被服务端算进全员休息。
+    // 这里按可见列表清理并回写，保证「界面勾了几个 = 服务端用几个」。
+    var stale = Object.keys(RD.sel).filter(function(k){ return !visible[k]; });
+    if (stale.length){
+      stale.forEach(function(k){ delete RD.sel[k]; });
+      apiFetch(CFG_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ restDevs: Object.keys(RD.sel) }) }).catch(function(){});
+    }
     rdRender();
   }).catch(function(){
     var c = document.getElementById('rdCount'); if (c) c.textContent = '读取失败';
@@ -651,19 +662,21 @@ function rdLoad(){
 function rdRender(){
   var box = document.getElementById('rdList'); if (!box) return;
   var cnt = document.getElementById('rdCount');
-  var n = 0, h = '';
+  var n = 0, hasTgt = false, h = '';
   RD.devs.forEach(function(d){
     var nm = String(d.name || d.key);
     var tgt = /iPhone 16 Pro/i.test(nm);
     var on = tgt || RD.sel[d.key];
-    if (on && !tgt) n++;
+    if (tgt) hasTgt = true; else if (on) n++;
     h += '<label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;background:#f6f8fa;border:1px solid var(--line);border-radius:14px;padding:4px 10px;cursor:' + (tgt ? 'default' : 'pointer') + '">'
       + '<input type="checkbox"' + (on ? ' checked' : '') + (tgt ? ' disabled' : '') + ' data-rdkey="' + escA(d.key) + '" onchange="rdToggle(this)">'
       + '<span>' + esc(cutName(nm, 12)) + (tgt ? ' <span class="sub" style="font-size:10px">目标</span>' : '') + '</span></label>';
   });
   if (!RD.devs.length) h = '<span class="sub" style="font-size:12px">近 2 天没有设备记录</span>';
   box.innerHTML = h;
-  if (cnt) cnt.textContent = RD.devs.length ? ('已选 ' + (n + 1) + ' 台（含 iPhone 目标）') : '无设备';
+  if (cnt) cnt.textContent = RD.devs.length
+    ? ('已选 ' + n + ' 台' + (hasTgt ? '（+ 目标 iPhone）' : ''))
+    : '无设备';
 }
 function rdToggle(el){
   var k = el.getAttribute('data-rdkey');

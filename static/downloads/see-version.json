@@ -1,11 +1,11 @@
 {
-  "versionCode": 230,
-  "versionName": "3.119",
-  "md5": "e02d49d8589fc4cce041882cb2194ee3",
-  "size": 2150738,
+  "versionCode": 231,
+  "versionName": "3.120",
+  "md5": "0877867984d986337911e0254701786d",
+  "size": 2151082,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.119.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.120.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "休息页设备卡双击可直接打开该设备的流量负载分析（复用分析页选设备与加载代码）",
-  "publishedAt": "2026-12-11 06:07"
+  "note": "休息监控设备计数修正：按实际勾选台数显示（目标 iPhone 单列），自动清理看不到的幽灵设备键",
+  "publishedAt": "2026-12-12 21:02"
 }
