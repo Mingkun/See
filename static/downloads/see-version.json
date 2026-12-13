@@ -1,11 +1,11 @@
 {
-  "versionCode": 231,
-  "versionName": "3.120",
-  "md5": "0877867984d986337911e0254701786d",
-  "size": 2151082,
+  "versionCode": 232,
+  "versionName": "3.121",
+  "md5": "b6af17f56717aae95c999bdd0df2842e",
+  "size": 2151878,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.120.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.121.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "休息监控设备计数修正：按实际勾选台数显示（目标 iPhone 单列），自动清理看不到的幽灵设备键",
-  "publishedAt": "2026-12-12 21:02"
+  "note": "休息页最近记录改为按天分组、同一时间段多设备并一行、时长紧凑显示",
+  "publishedAt": "2026-12-13 20:22"
 }

@@ -302,10 +302,20 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
                     background:linear-gradient(180deg,#7cb0fb,#2563eb); min-height:2px; }
   .rest-bar b { font-size:10px; font-weight:600; color:#374151; font-variant-numeric:tabular-nums; height:12px; }
   .rest-bar span { font-size:10px; color:var(--muted); white-space:nowrap; }
-  .rest-row { display:flex; justify-content:space-between; gap:8px; padding:7px 0;
-              border-bottom:1px solid var(--line-2); font-size:var(--fs-md); }
+  .rest-day { margin:12px 0 1px; font-size:11px; font-weight:600; color:var(--muted);
+              letter-spacing:.02em; }
+  .rest-day:first-child { margin-top:2px; }
+  .rest-row { display:grid; grid-template-columns:minmax(0,1fr) auto auto; align-items:center;
+              gap:10px; padding:8px 0; border-bottom:1px solid var(--line-2); font-size:var(--fs-md); }
   .rest-row:last-child { border-bottom:none; }
-  .rest-row .num { font-size:var(--fs-sm); color:#374151; }
+  .rest-row .rk { display:flex; align-items:center; gap:6px; min-width:0; }
+  .rest-row .dots { display:flex; align-items:center; gap:2px; flex:0 0 auto; }
+  .rest-row .rk .nm { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .rest-row .rt { color:var(--muted); font-size:var(--fs-sm); font-variant-numeric:tabular-nums;
+                  white-space:nowrap; }
+  .rest-row .rd { font-weight:600; font-size:var(--fs-sm); color:#374151; text-align:right;
+                  min-width:48px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .rest-row.away .rk .nm, .rest-row.away .rd { color:var(--muted); font-weight:500; }
 </style>
 </head>
 <body>
@@ -588,6 +598,14 @@ function restDur(sec){ sec = Math.max(0, Math.round(sec));
   if (h && m) return h+' 小时 '+m+' 分钟';
   if (h) return h+' 小时';
   return m+' 分钟'; }
+function restClock(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
+  function p(n){ return (n<10?'0':'')+n; }
+  return p(d.getHours())+':'+p(d.getMinutes()); }
+function restDurShort(sec){ sec = Math.max(0, Math.round(sec||0));
+  var h = Math.floor(sec/3600), m = Math.round((sec%3600)/60);
+  if (h >= 24) { var dd = Math.floor(h/24), hh = h%24; return dd+'天'+(hh?hh+'h':''); }
+  if (h) return h+'h'+((m<10?'0':'')+m)+'m';
+  return m+'m'; }
 function restBars(id, days){
   var el = document.getElementById(id); if (!el) return;
   var max = 0; (days||[]).forEach(function(d){ if (d.sec > max) max = d.sec; });
@@ -746,12 +764,39 @@ function loadRest(){
     (win.recent||[]).forEach(function(p){ rows.push({k:(win.label||'Windows 11'), c:'#f59e0b', s:p.s, e:p.e, sec:p.sec}); });
     (away.recent||[]).forEach(function(p){ rows.push({k:(iph.label||'iPhone')+' 离开', c:'#94a3b8', s:p.s, e:p.e, sec:p.sec}); });
     rows.sort(function(a,b){ return b.s - a.s; });
-    document.getElementById('rRecent').innerHTML = rows.slice(0,12).map(function(p){
-      return '<div class="rest-row"><span><span class="dot" style="background:'+p.c+';width:7px;height:7px;margin-right:6px"></span>'
-        + p.k + '</span><span class="num">' + restHM(p.s) + ' → ' + restHM(p.e)
-        + '　<b>' + restDur(p.sec) + '</b></span></div>';
-    }).join('') || '<div class="hint">暂无记录</div>';
-    document.getElementById('rRecSub').textContent = '最近 12 段';
+    // 同一时间段的多台设备并成一行，避免 3 行内容完全相同
+    var merged = [], byKey = {};
+    rows.forEach(function(p){
+      var key = p.s + '_' + (p.e || 0);
+      var g = byKey[key];
+      if (!g) { g = byKey[key] = {s:p.s, e:p.e, sec:p.sec, items:[]}; merged.push(g); }
+      if (!g.items.some(function(x){ return x.k === p.k; })) g.items.push(p);
+    });
+    var top = merged.slice(0,12), html = '', curDay = '';
+    var today = new Date(); today.setHours(0,0,0,0);
+    top.forEach(function(g){
+      var d = new Date(g.s*1000); d.setHours(0,0,0,0);
+      var key = d.getTime();
+      if (key !== curDay) {
+        curDay = key;
+        var diff = Math.round((today.getTime()-key)/86400000);
+        var lbl = diff === 0 ? '今天' : (diff === 1 ? '昨天' : (d.getMonth()+1)+'-'+d.getDate());
+        html += '<div class="rest-day">' + lbl + '</div>';
+      }
+      var isAway = g.items.every(function(x){ return x.k.indexOf('离开') >= 0; });
+      var dots = g.items.map(function(x){
+        return '<i class="dot" style="background:'+x.c+';width:6px;height:6px"></i>';
+      }).join('');
+      var names = g.items.map(function(x){ return x.k; }).join('、');
+      var t1 = restClock(g.s), t2 = g.e ? restClock(g.e) : '进行中';
+      html += '<div class="rest-row' + (isAway ? ' away' : '') + '">'
+        + '<span class="rk"><span class="dots">' + dots + '</span>'
+        + '<span class="nm">' + names + '</span></span>'
+        + '<span class="rt">' + t1 + '–' + t2 + '</span>'
+        + '<span class="rd">' + restDurShort(g.sec) + '</span></div>';
+    });
+    document.getElementById('rRecent').innerHTML = html || '<div class="hint">暂无记录</div>';
+    document.getElementById('rRecSub').textContent = top.length ? ('最近 ' + top.length + ' 段') : '暂无';
   }).catch(function(){
     var el = document.getElementById('rIphSub'); if (el) el.textContent = '加载失败，稍后再试';
   });

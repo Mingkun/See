@@ -33,6 +33,8 @@ ROOT = "/work/see"
 DB = ROOT + "/data/see.db"
 STATE_FILE = ROOT + "/data/rest-watch-state.json"
 BUSY = 25000          # 繁忙线（字节/10秒）= 合计峰值 20Kbps
+REAL_MIN = 3          # 非突发设备：一分钟内至少几个「有流量」采样才算人在用
+REAL_SAMPLE = 5000    # 「有流量」的单次采样门槛（字节/10秒）
 TARGET_NAME = "iPhone 16 Pro"  # 监控设备名（devkey=IP 会因 DHCP 变化，故按名字跟踪）
 WIN_NAME = "Windows 11"      # 休息页额外统计的设备（与全员休息同一份判定代码）
 START_MIN = 10        # 休息启动：连续静默分钟数（用户 2026-11-26 起改为 10 分钟）
@@ -155,10 +157,17 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
             if len(ms) >= pol["inter_min"]:
                 busy.update(ms)
         return busy
+    # 非突发设备（手机/iPad）追加「持续度」：峰值过线只是前提，该分钟还必须有几个
+    # 采样都实际有流量。后台同步/备份的形态是「一个巨峰 + 四五个心跳样本」（实测
+    # iPad iCloud 同步只有 1-2 个），人手操作是一分钟内多次持续有流量（iPhone 真实
+    # 繁忙分钟 95% 有 4-6 个）。只看峰值会把同步误判成人在用。
     rows = conn.execute(
-        f"SELECT (ts/60)*60 m, MAX(up+down) p FROM gw_samples WHERE devkey IN ({marks})"
-        f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?", args + [BUSY])
-    return {r[0] for r in rows}
+        f"SELECT (ts/60)*60 m, MAX(up+down) p,"
+        f" SUM(CASE WHEN up+down>=? THEN 1 ELSE 0 END) c"
+        f" FROM gw_samples WHERE devkey IN ({marks})"
+        f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?",
+        list(keys) + [REAL_SAMPLE, lo, hi, BUSY]).fetchall()
+    return {r[0] for r in rows if (r[2] or 0) >= REAL_MIN}
 
 
 def _device_groups(conn, now: int, exclude: set):
