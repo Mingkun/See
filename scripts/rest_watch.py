@@ -45,6 +45,7 @@ AWAY_MIN = 15         # 便携设备不在休息且连续无采样 >=15 分钟 �
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他设备忙闲从这里取）
 GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
+MERGE_FILE = ROOT + "/data/gw-merge.json"    # 同名/手动合并（成员 → 主体），与网页同一份配置
 OTHERS_WIN = 600  # 其他设备忙闲回看窗口（秒）：与时间线 10 分钟桶一致
 HUMAN_RATIO = 0.045  # 「人在用」上行占比线：突发分钟上行合计 < 4.5%×下行合计 = 纯下载/后台（ACK 为主），判闲
 INTER_UP = 5000      # 持续交互签名：单分钟上行 ≥5KB（后台心跳通常 <2KB）
@@ -392,6 +393,17 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
     return resting, since, away, away_since, trans, devkey, ""
 
 
+def _merge_members() -> dict:
+    """gw-merge.json 的 成员→主体 映射（手机换 IP/换私有 MAC 后并成同一台）。"""
+    try:
+        j = json.load(open(MERGE_FILE, encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if isinstance(j, dict) and ("split" in j or "merge" in j):
+        return {str(a): str(b) for a, b in (j.get("merge") or {}).items() if a and b and a != b}
+    return {str(a): str(b) for a, b in j.items() if a and b and a != b} if isinstance(j, dict) else {}
+
+
 def _device_keys(conn, now: int, name: str, devkey: str | None = None) -> set:
     # 同一台设备可能因 DHCP 换 IP（实例：192.168.1.58 于 11-27 02:09 换成 192.168.1.35），按名字聚合
     dks = {r[0] for r in conn.execute(
@@ -399,6 +411,11 @@ def _device_keys(conn, now: int, name: str, devkey: str | None = None) -> set:
         (name, now - 7 * 86400))}
     if devkey:
         dks.add(devkey)
+    mem = _merge_members()
+    if mem:
+        for member, canon in mem.items():
+            if canon in dks:
+                dks.add(member)
     return dks
 
 

@@ -1112,6 +1112,7 @@ def api_gw_devices():
         return jsonify(ok=False, error='读取采样失败：%s' % str(e)[:120]), 500
     m = _merge_map()
     if m:
+        canon = {d['key']: d for d in devs if d['key'] not in m}
         by = {}
         for d in devs:
             kk = m.get(d['key'], d['key'])
@@ -1119,6 +1120,12 @@ def api_gw_devices():
             o = by.get(kk)
             if o is None or d['ts'] > o['ts'] or (d['ts'] == o['ts'] and d.get('present') and not o.get('present')):
                 by[kk] = d
+        for kk, o in by.items():
+            c = canon.get(kk)
+            if c:
+                o['name'] = c.get('name') or o.get('name')
+                o['ip'] = c.get('ip') or o.get('ip')
+                o['present'] = 1 if (o.get('present') or c.get('present')) else 0
         devs = sorted(by.values(), key=lambda d: -d['ts'])
     nm_ov = _load_names()
     if nm_ov:
@@ -1375,6 +1382,8 @@ def api_gw_keys():
     keys = store.gw_keys(now - days * 86400)
     m = _merge_map()
     if m:
+        # 合并后名字/IP 认「主体键自己的采样」，别被成员键（旧 IP/旧私有 MAC）覆盖
+        canon = {k['key']: k for k in keys if k['key'] not in m}
         by = {}
         for k in keys:
             kk = m.get(k['key'], k['key'])
@@ -1385,8 +1394,12 @@ def api_gw_keys():
                 by[kk] = k2
             else:
                 o['last_ts'] = max(o.get('last_ts', 0), k.get('last_ts', 0))
-                if not o.get('name') and k.get('name'):
-                    o['name'] = k['name']
+        for kk, o in by.items():
+            c = canon.get(kk)
+            if c:
+                o['name'] = c.get('name') or o.get('name')
+                o['ip'] = c.get('ip') or o.get('ip')
+                o['present'] = 1 if (o.get('present') or c.get('present')) else 0
         keys = sorted(by.values(), key=lambda x: -x.get('last_ts', 0))
     nm_ov = _load_names()
     if nm_ov:
