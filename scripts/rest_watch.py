@@ -166,7 +166,7 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
         f" SUM(CASE WHEN up+down>=? THEN 1 ELSE 0 END) c"
         f" FROM gw_samples WHERE devkey IN ({marks})"
         f" AND ts>? AND ts<=? AND present=1 GROUP BY m HAVING p>=?",
-        list(keys) + [REAL_SAMPLE, lo, hi, BUSY]).fetchall()
+        [REAL_SAMPLE] + list(keys) + [lo, hi, BUSY]).fetchall()
     return {r[0] for r in rows if (r[2] or 0) >= REAL_MIN}
 
 
