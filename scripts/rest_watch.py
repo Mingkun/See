@@ -433,6 +433,33 @@ def _device_keys(conn, now: int, name: str, devkey: str | None = None) -> set:
     return dks
 
 
+def _rest_dev_targets(conn, now: int, skip_names) -> list:
+    """休息监控设备里除固定 iPhone/Windows 之外的设备（用于休息页逐台卡片）。"""
+    try:
+        cfg = json.load(open(UGDEVS_FILE, encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001
+        cfg = {}
+    dks = cfg.get("restDevs") or cfg.get("ugDevs") or []
+    try:
+        names_ov = json.load(open(GW_NAMES_FILE, encoding="utf-8")) or {}
+    except Exception:  # noqa: BLE001
+        names_ov = {}
+    skip = {str(x) for x in (skip_names or []) if x}
+    out, seen = [], set()
+    for dk in [str(x) for x in dks if x]:
+        if dk in seen:
+            continue
+        seen.add(dk)
+        row = conn.execute(
+            "SELECT name FROM gw_samples WHERE devkey=? AND ts>? "
+            "ORDER BY ts DESC LIMIT 1", (dk, now - 7 * 86400)).fetchone()
+        nm = str(names_ov.get(dk) or (row[0] if row else "") or "").strip()
+        if not nm or nm in skip:
+            continue
+        out.append((dk, nm))
+    return out
+
+
 def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     """单次判定（定时任务与历史回放共用）。
 
@@ -508,6 +535,17 @@ def main() -> int:
         if not lnote:
             trans += ltrans
             new_state["last"] = lst
+    old_devs = st.get("devs") if isinstance(st.get("devs"), dict) else {}
+    new_devs = {}
+    skip_names = {str(new_state.get("name") or TARGET_NAME),
+                  str((new_state.get("win") or {}).get("name") or WIN_NAME)}
+    for dk, nm in _rest_dev_targets(conn, now, skip_names):
+        prev = old_devs.get(dk) if isinstance(old_devs.get(dk), dict) else {"devkey": dk}
+        dst, dtrans, dnote = evaluate_named(conn, now, nm, prev, kind="dev:" + dk)
+        if not dnote:
+            trans += dtrans
+            new_devs[dk] = dst
+    new_state["devs"] = new_devs
     conn.close()
     if trans and args.state_file == STATE_FILE:
         try:
