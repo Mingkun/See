@@ -1542,13 +1542,20 @@ def api_gw_series():
             _i = _j
         else:
             _i += 1
+    try:
+        _is_portable = rest_mod._portable(name)
+    except Exception:  # noqa: BLE001
+        _is_portable = True
     _rs = -1
     for _i in range(n + 1):
         if _i < n:
             _s = st[_i]
             if _s is None:
-                _h = time.localtime(frm + _i * 60).tm_hour
-                _q = (_h >= 23) or (_h < 9)
+                if not _is_portable:
+                    _q = True          # 非便携设备离线即休息（休眠/关机）
+                else:
+                    _h = time.localtime(frm + _i * 60).tm_hour
+                    _q = (_h >= 23) or (_h < 9)
             else:
                 _q = (_sm[_i] == 0)
         else:

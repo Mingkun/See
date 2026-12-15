@@ -25,7 +25,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS rest_meta (k TEXT PRIMARY KEY, v TEXT)",
 )
 BACKFILL_KEY = "backfill_v2"
-WIN_BACKFILL_KEY = "win_backfill_v2"
+WIN_BACKFILL_KEY = "win_backfill_v3"
 LAST_BACKFILL_KEY = "last_backfill_v1"
 STEP = 600
 

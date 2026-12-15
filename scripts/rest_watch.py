@@ -4,8 +4,9 @@
 口径与流量负载分析一致：
 - 每分钟取该分钟内最高一次采样的上行+下行合计（库内单位=字节/10秒，繁忙线 25000 = 20Kbps）
 - 繁忙=peak>=25000；低位=在线且<25000；离线/无采样=静默但不计在线低位
-- 休息启动：最近 10 个完整分钟全部无繁忙，且其中 >=5 分钟「在线低位」或「夜间离线」
-  （夜间离线=23:00-08:59 设备不在网上、且其他设备仍在采样=采集器活着；白天出门离线不报）
+- 休息启动：最近 10 个完整分钟全部无繁忙，且其中 >=5 分钟「在线低位」；
+  非便携设备（Windows/电脑）离线分钟也计入（采集器仍活着即其它设备仍在采样），
+  便携设备白天出门离线仍不报
   （启动时间=往前回溯最近一个繁忙分钟的后一分钟，最多回看 12 小时）
 - 结束=休息期间出现 >=3 个繁忙分钟的簇（结束时间=簇内第一分钟；孤立 1-2 分钟抖动不触发）
 - 便携设备离线口径（用户 2026-12-06 定）：离线前在休息 → 离线期间继续算休息；
@@ -340,11 +341,24 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
         f"ORDER BY ts DESC LIMIT 1", (*dks,)).fetchone()
     devkey = last[0] if last else sorted(dks)[0]
 
+    # 非便携设备（Windows/台式机）：离线即按休息处理（休眠/关机/拔网都留在原地）；
+    # 仍要求采集器活着（其它设备在采样）的分钟才算，避免采集器停报把所有设备判成休息。
+    non_portable = not _portable(name)
+    other_minutes = set()
+    if non_portable:
+        other_minutes = {
+            r[0] for r in conn.execute(
+                f"SELECT DISTINCT (ts/60)*60 FROM gw_samples WHERE devkey NOT IN ({marks}) "
+                f"AND ts>=? AND ts<=?",
+                (*dks, now - 60 * (START_MIN + 10), now + 60))}
+
     def qualify(m: int) -> bool:
         if m in busy:
             return False
         v = rows.get(m)
-        return bool(v and v[1])              # 在线且不在用（离线不算休息候选）
+        if v and v[1]:
+            return True                      # 在线且不在用
+        return non_portable and m in other_minutes  # 非便携设备离线（采集器还活着）
 
     m0 = (now // 60) * 60          # 当前（未完整）分钟
     end_m = m0 - 60                # 最后一个完整分钟
