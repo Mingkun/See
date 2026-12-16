@@ -1,11 +1,11 @@
 {
-  "versionCode": 232,
-  "versionName": "3.121",
-  "md5": "b6af17f56717aae95c999bdd0df2842e",
-  "size": 2151878,
+  "versionCode": 233,
+  "versionName": "3.122",
+  "md5": "42eb5272ca008a3a86c8a8874cdb0f3f",
+  "size": 2152954,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.121.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.122.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "休息页最近记录改为按天分组、同一时间段多设备并一行、时长紧凑显示",
-  "publishedAt": "2026-12-13 20:22"
+  "note": "休息页在 iPhone 16 Pro 两张卡片后增加 iPad 当前/今日休息两张卡片",
+  "publishedAt": "2026-12-16 09:18"
 }
