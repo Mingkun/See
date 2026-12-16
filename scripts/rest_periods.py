@@ -29,6 +29,7 @@ WIN_BACKFILL_KEY = "win_backfill_v3"
 LAST_BACKFILL_KEY = "last_backfill_v1"
 STEP = 600
 ONLINE_WINDOW = 180
+NO_TRAFFIC_WINDOW = 300
 
 
 def connect() -> sqlite3.Connection:
@@ -202,6 +203,26 @@ def _device_online(conn, now: int, name: str, devkey: str | None = None) -> bool
     return bool(r2 and r2[0])
 
 
+def _device_no_traffic(conn, now: int, name: str, devkey: str | None = None) -> bool | None:
+    """在线但近 5 分钟没有任何上下行流量；离线/无采样不算“无流量”。"""
+    if not name:
+        return None
+    try:
+        dks = rw._device_keys(conn, now, str(name), devkey)
+    except Exception:  # noqa: BLE001
+        dks = {str(devkey)} if devkey else set()
+    if not dks:
+        return False
+    marks = ",".join("?" * len(dks))
+    row = conn.execute(
+        f"SELECT MAX(present), SUM(CASE WHEN up+down>0 THEN 1 ELSE 0 END) "
+        f"FROM gw_samples WHERE devkey IN ({marks}) AND ts>=? AND ts<=?",
+        (*dks, now - NO_TRAFFIC_WINDOW, now)).fetchone()
+    if not row or not row[0]:
+        return False
+    return int(row[1] or 0) == 0
+
+
 def _reconcile(conn, state: dict, now: int) -> None:
     """进行中的时段以实时状态文件为准；线上状态否定的尾部回放段一并清掉。"""
     checked = int(state.get("checked_at") or 0)
@@ -291,6 +312,8 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                           str(_dst.get("name")), _dst.get("devkey")))
     for kind, label, flag, since, _dname, _dkey in specs:
         online = _device_online(conn, now, _dname, _dkey) if _dname else None
+        no_traffic = (_device_no_traffic(conn, now, _dname, _dkey)
+                      if _dname and online is True else False)
         periods = []
         for k, s, e in rows:
             if k != kind:
@@ -329,6 +352,7 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                                        "ongoing": e >= now - 30})
         out[kind] = {
             "label": label, "resting": flag, "since": since, "online": online,
+            "noTraffic": no_traffic,
             "today": {"sec": today_sec, "count": today_cnt, "longest": today_longest},
             "total": {"sec": total_sec, "count": total_cnt},
             "days": day_list, "recent": recent,

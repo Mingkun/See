@@ -1,11 +1,11 @@
 {
-  "versionCode": 234,
-  "versionName": "3.123",
-  "md5": "ce499333a138b46e2cefcc31063f436e",
-  "size": 2152982,
+  "versionCode": 235,
+  "versionName": "3.124",
+  "md5": "ed96345d55b909660ea6017cd268249d",
+  "size": 2153030,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.123.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.124.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "休息页设备卡片增加离线状态：设备不在线时状态显示离线",
-  "publishedAt": "2026-12-16 09:28"
+  "note": "休息页设备卡片增加在线无流量状态：在线但近5分钟无流量",
+  "publishedAt": "2026-12-16 10:35"
 }
