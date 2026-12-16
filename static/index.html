@@ -589,7 +589,7 @@ function seeTab(w){
   if (w==='an') { anInit(); anLiveStart(); } else { anLiveStop(); }
   if (w==='rest') loadRest(); else restStop();
 }
-setTimeout(function(){ seeTab('an'); }, 0);   // 延迟到全部脚本块解析后再开分析页：块内同步调用会因 anInit 尚未定义而中断整个脚本块（REST_T/RD 等后续赋值全部不执行）
+setTimeout(function(){ seeTab(window.SeeBridge ? 'rest' : 'an'); }, 0);   // 延迟到全部脚本块解析后再开默认页：APP 默认休息页、网页保持分析页；块内同步调用会因 anInit/loadRest 尚未定义而中断整个脚本块
 /* ===== 休息统计 ===== */
 var REST_T = null;
 var IPAD_KIND = '';
