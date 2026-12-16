@@ -28,6 +28,7 @@ BACKFILL_KEY = "backfill_v2"
 WIN_BACKFILL_KEY = "win_backfill_v3"
 LAST_BACKFILL_KEY = "last_backfill_v1"
 STEP = 600
+ONLINE_WINDOW = 180
 
 
 def connect() -> sqlite3.Connection:
@@ -177,6 +178,30 @@ def _load_state() -> dict:
         return {}
 
 
+def _device_online(conn, now: int, name: str, devkey: str | None = None) -> bool | None:
+    """设备当前是否在线：取该设备所有合并键的最新一档采样，有 present=1 且足够新。"""
+    if not name:
+        return None
+    try:
+        dks = rw._device_keys(conn, now, str(name), devkey)
+    except Exception:  # noqa: BLE001
+        dks = {str(devkey)} if devkey else set()
+    if not dks:
+        return False
+    marks = ",".join("?" * len(dks))
+    row = conn.execute(
+        f"SELECT MAX(ts) FROM gw_samples WHERE devkey IN ({marks})", (*dks,)).fetchone()
+    if not row or not row[0]:
+        return False
+    last_ts = int(row[0])
+    if last_ts < now - ONLINE_WINDOW:
+        return False
+    r2 = conn.execute(
+        f"SELECT MAX(present) FROM gw_samples WHERE devkey IN ({marks}) AND ts=?",
+        (*dks, last_ts)).fetchone()
+    return bool(r2 and r2[0])
+
+
 def _reconcile(conn, state: dict, now: int) -> None:
     """进行中的时段以实时状态文件为准；线上状态否定的尾部回放段一并清掉。"""
     checked = int(state.get("checked_at") or 0)
@@ -240,25 +265,32 @@ def stats(days: int = 7, now: int | None = None) -> dict:
         rows = conn.execute(
             "SELECT kind,start_ts,end_ts FROM rest_periods"
             " WHERE end_ts=0 OR end_ts>=? ORDER BY start_ts", (frm,)).fetchall()
-    finally:
+    except Exception:
         conn.close()
+        raise
     out = {}
     specs = [
             ("iphone", str(state.get("name") or rw.TARGET_NAME),
-             bool(state.get("resting")), int(state.get("since") or 0)),
+             bool(state.get("resting")), int(state.get("since") or 0),
+             str(state.get("name") or rw.TARGET_NAME), state.get("devkey")),
             ("all", "全员休息", bool(state.get("all_resting")),
-             int(state.get("all_since") or 0)),
+             int(state.get("all_since") or 0), None, None),
             ("win", str(win.get("name") or rw.WIN_NAME),
-             bool(win.get("resting")), int(win.get("since") or 0)),
+             bool(win.get("resting")), int(win.get("since") or 0),
+             str(win.get("name") or rw.WIN_NAME), win.get("devkey")),
             ("away", str(state.get("name") or rw.TARGET_NAME),
-             bool(state.get("away")), int(state.get("away_since") or 0)),
+             bool(state.get("away")), int(state.get("away_since") or 0),
+             str(state.get("name") or rw.TARGET_NAME), state.get("devkey")),
             ("last", str(last.get("name") or state.get("all_last_dev") or "最后休息设备"),
-             bool(last.get("resting")), int(last.get("since") or 0))]
+             bool(last.get("resting")), int(last.get("since") or 0),
+             str(last.get("name") or state.get("all_last_dev") or ""), last.get("devkey"))]
     for _dk, _dst in (state.get("devs") or {}).items():
         if isinstance(_dst, dict) and _dst.get("name"):
             specs.append(("dev:" + str(_dk), str(_dst.get("name")),
-                          bool(_dst.get("resting")), int(_dst.get("since") or 0)))
-    for kind, label, flag, since in specs:
+                          bool(_dst.get("resting")), int(_dst.get("since") or 0),
+                          str(_dst.get("name")), _dst.get("devkey")))
+    for kind, label, flag, since, _dname, _dkey in specs:
+        online = _device_online(conn, now, _dname, _dkey) if _dname else None
         periods = []
         for k, s, e in rows:
             if k != kind:
@@ -296,12 +328,13 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                 today_segments.append({"s": a, "e": e, "sec": e - a,
                                        "ongoing": e >= now - 30})
         out[kind] = {
-            "label": label, "resting": flag, "since": since,
+            "label": label, "resting": flag, "since": since, "online": online,
             "today": {"sec": today_sec, "count": today_cnt, "longest": today_longest},
             "total": {"sec": total_sec, "count": total_cnt},
             "days": day_list, "recent": recent,
             "today_segments": today_segments,
         }
+    conn.close()
     return {"now": now, "days": days, "kinds": out}
 
 

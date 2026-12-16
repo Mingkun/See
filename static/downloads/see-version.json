@@ -1,11 +1,11 @@
 {
-  "versionCode": 233,
-  "versionName": "3.122",
-  "md5": "42eb5272ca008a3a86c8a8874cdb0f3f",
-  "size": 2152954,
+  "versionCode": 234,
+  "versionName": "3.123",
+  "md5": "ce499333a138b46e2cefcc31063f436e",
+  "size": 2152982,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.122.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.123.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "休息页在 iPhone 16 Pro 两张卡片后增加 iPad 当前/今日休息两张卡片",
-  "publishedAt": "2026-12-16 09:18"
+  "note": "休息页设备卡片增加离线状态：设备不在线时状态显示离线",
+  "publishedAt": "2026-12-16 09:28"
 }
