@@ -34,6 +34,7 @@ class Store:
                 present INTEGER DEFAULT 0, up REAL DEFAULT 0, down REAL DEFAULT 0);
             CREATE INDEX IF NOT EXISTS idx_gws_key_ts ON gw_samples(devkey, ts);
             CREATE INDEX IF NOT EXISTS idx_gws_ts ON gw_samples(ts);
+            CREATE INDEX IF NOT EXISTS idx_gws_name_ts ON gw_samples(name, ts);
             CREATE TABLE IF NOT EXISTS gw_stats(
                 ts INTEGER PRIMARY KEY, cpu REAL DEFAULT -1, uptime INTEGER DEFAULT 0);
             ''')
