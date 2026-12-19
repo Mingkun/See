@@ -184,6 +184,33 @@ def _last_traffic_minute(conn, keys: set, lo: int, hi: int) -> int:
     return int(row[0] or 0) if row else 0
 
 
+ONLINE_WINDOW = 180
+NO_TRAFFIC_WINDOW = 300
+
+
+def _idle_state(conn, dks: set, now: int) -> bool:
+    """设备此刻是否处在「在线无流量」或「离线」状态（与休息页状态同口径）。"""
+    if not dks:
+        return False
+    marks = ",".join("?" * len(dks))
+    row = conn.execute(
+        f"SELECT MAX(ts) FROM gw_samples WHERE devkey IN ({marks})", (*dks,)).fetchone()
+    if not row or not row[0] or int(row[0]) < now - ONLINE_WINDOW:
+        return True                       # 离线
+    r2 = conn.execute(
+        f"SELECT MAX(present) FROM gw_samples WHERE devkey IN ({marks}) AND ts=?",
+        (*dks, int(row[0]))).fetchone()
+    if not (r2 and r2[0]):
+        return True                       # 离线
+    r3 = conn.execute(
+        f"SELECT COUNT(*), SUM(CASE WHEN up+down>0 THEN 1 ELSE 0 END)"
+        f" FROM gw_samples WHERE devkey IN ({marks}) AND ts>=? AND ts<=?",
+        (*dks, now - NO_TRAFFIC_WINDOW, now)).fetchone()
+    if r3 and r3[0] and int(r3[1] or 0) == 0:
+        return True                       # 在线无流量
+    return False
+
+
 def _device_groups(conn, now: int, exclude: set):
     """时间线选中列表展开为 [(显示名, devkey 集合)]（按名字聚合抗换 IP；排除监控目标）。"""
     try:
@@ -230,7 +257,7 @@ def _busy_clusters(busy_ms, lo: int, min_len: int = END_BUSY):
 
 
 def all_rest_events(conn, now: int, target_name: str, target_keys: set,
-                    all_resting: bool, all_since: int):
+                    all_resting: bool, all_since: int, target_resting: bool = True):
     """全员休息状态机：全部空闲→启动（回溯最后繁忙簇）；任一设备出现繁忙簇→结束。
 
     返回 (事件文本, all_resting, all_since, info)；info=("start"/"end", start, end) 供台账记录。
@@ -256,7 +283,7 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
             strong_now[nm] = cs[0][0]
     events = []
     if not all_resting:
-        if strong_now:
+        if strong_now or not target_resting:
             return [], all_resting, all_since, info
         alive = conn.execute(
             "SELECT COUNT(*) FROM (SELECT DISTINCT (ts/60)*60 FROM gw_samples"
@@ -385,6 +412,10 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
         # —— 休息启动：最近 START_MIN 个完整分钟无一分钟在用，且足够多分钟在线低位/夜间离线 ——
         window = [end_m - 60 * i for i in range(START_MIN)]
         if not any(m in busy for m in window) and sum(1 for m in window if qualify(m)) >= START_ONLINE:
+            # 用户 2026-12-19 定：进入「在线无流量」或「离线」状态时，前面几分钟是休息才继续判休息；
+            # 前面不是休息（如刚在用→零流量/离线）不启动新休息。
+            if _idle_state(conn, dks, now):
+                return resting, since, away, away_since, [], devkey, ""
             start = None
             _th, _burst = _dev_policy(name)
             for m in range(end_m, end_m - LOOKBACK, -60):
@@ -503,7 +534,8 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     # 但不再推送；只保留全员休息通报（action=allrest）
     arev, all_resting, all_since, ainfo = all_rest_events(
         conn, now, name, dks,
-        bool(st.get("all_resting")), int(st.get("all_since") or 0))
+        bool(st.get("all_resting")), int(st.get("all_since") or 0),
+        target_resting=resting)
     last_dev = str(st.get("all_last_dev") or "")
     if ainfo:
         trans.append(("all", ainfo[1], ainfo[2]))
