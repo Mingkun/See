@@ -1,11 +1,11 @@
 {
-  "versionCode": 236,
-  "versionName": "3.125",
-  "md5": "2ab3943d510e2dedfbbd377f30ccdd67",
-  "size": 2153030,
+  "versionCode": 237,
+  "versionName": "3.126",
+  "md5": "8263ac422ec6f4b74adf3451df95b46c",
+  "size": 2153042,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.125.apk",
+  "apk": "https://5130599.best/see/downloads/see-android-v3.126.apk",
   "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "APP 打开后默认进入休息页（网页默认仍为分析页）",
-  "publishedAt": "2026-12-16 20:50"
+  "note": "设备状态优先判定：休息中优先于「在线无流量/离线」（进入无流量/离线前在休息→仍判休息）",
+  "publishedAt": "2026-12-19 19:32"
 }

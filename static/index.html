@@ -737,7 +737,7 @@ function loadRest(){
     var ipad = ipadKind ? (k[ipadKind] || {today:{sec:0,count:0,longest:0}}) : {resting:false,since:0,today:{sec:0,count:0,longest:0}};
     if (win.label){ document.getElementById('rWinName').textContent = win.label; document.getElementById('rWinName2').textContent = win.label; }
     if (iph.label){ var eIph = document.getElementById('rIphName'); if (eIph) eIph.textContent = iph.label; }
-    document.getElementById('rIphState').textContent = iph.online === false ? '离线' : (iph.noTraffic ? '在线无流量' : (iph.resting ? '休息中' : (away.resting ? '离开' : '使用中')));
+    document.getElementById('rIphState').textContent = iph.resting ? '休息中' : (iph.online === false ? '离线' : (iph.noTraffic ? '在线无流量' : (away.resting ? '离开' : '使用中')));
     document.getElementById('rIphSub').textContent = iph.resting && iph.since
       ? ('自 '+restHM(iph.since)+' 起 · 已 '+restDur(d.now-iph.since))
       : (away.resting && away.since
@@ -752,7 +752,7 @@ function loadRest(){
       var eIpad2 = document.getElementById('rIpadName2');
       if (eIpad2) eIpad2.textContent = ipad.label;
     }
-    document.getElementById('rIpadState').textContent = ipadKind ? (ipad.online === false ? '离线' : (ipad.noTraffic ? '在线无流量' : (ipad.resting ? '休息中' : '使用中'))) : '未监控';
+    document.getElementById('rIpadState').textContent = ipadKind ? (ipad.resting ? '休息中' : (ipad.online === false ? '离线' : (ipad.noTraffic ? '在线无流量' : '使用中'))) : '未监控';
     document.getElementById('rIpadSub').textContent = ipadKind
       ? (ipad.resting && ipad.since
         ? ('自 '+restHM(ipad.since)+' 起 · 已 '+restDur(d.now-ipad.since))
@@ -770,7 +770,7 @@ function loadRest(){
     document.getElementById('rAllToday').textContent = restDur(all.today.sec);
     document.getElementById('rAllTodaySub').textContent = all.today.count
       ? (all.today.count+' 段 · 最长 '+restDur(all.today.longest)) : '今天还没出现';
-    document.getElementById('rWinState').textContent = win.online === false ? '离线' : (win.noTraffic ? '在线无流量' : (win.resting ? '休息中' : '使用中'));
+    document.getElementById('rWinState').textContent = win.resting ? '休息中' : (win.online === false ? '离线' : (win.noTraffic ? '在线无流量' : '使用中'));
     document.getElementById('rWinSub').textContent = win.resting && win.since
       ? ('自 '+restHM(win.since)+' 起 · 已 '+restDur(d.now-win.since))
       : '现在没有休息';
@@ -784,7 +784,7 @@ function loadRest(){
         if (kk.indexOf('dev:') !== 0) return;
         if (kk === IPAD_KIND) return;
         var dv = k[kk] || {}, tt = dv.today || {}, lab = dv.label || '设备';
-        var dstate = dv.online === false ? '离线' : (dv.noTraffic ? '在线无流量' : (dv.resting ? '休息中' : '使用中'));
+        var dstate = dv.resting ? '休息中' : (dv.online === false ? '离线' : (dv.noTraffic ? '在线无流量' : '使用中'));
         var dsub = (dv.resting && dv.since)
           ? ('自 ' + restHM(dv.since) + ' 起 · 已 ' + restDur(d.now - dv.since))
           : '现在没有休息';
@@ -802,7 +802,7 @@ function loadRest(){
     }
     var last = k.last || {resting:false,since:0,label:'',today:{sec:0,count:0,longest:0}};
     if (last.label){ document.getElementById('rLastName').textContent = last.label; document.getElementById('rLastName2').textContent = last.label; }
-    document.getElementById('rLastState').textContent = last.online === false ? '离线' : (last.noTraffic ? '在线无流量' : (last.resting ? '休息中' : '使用中'));
+    document.getElementById('rLastState').textContent = last.resting ? '休息中' : (last.online === false ? '离线' : (last.noTraffic ? '在线无流量' : '使用中'));
     document.getElementById('rLastSub').textContent = last.resting && last.since
       ? ('自 '+restHM(last.since)+' 起 · 已 '+restDur(d.now-last.since))
       : '现在没有休息';
