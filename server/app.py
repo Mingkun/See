@@ -1808,6 +1808,39 @@ def api_presence_room():
     return jsonify(ok=True, sid=sid, room=room)
 
 
+@app.route('/api/xiaomi/outlets', methods=['OPTIONS', 'GET'])
+def api_xiaomi_outlets():
+    """小米插座列表与各开关状态。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_dev
+        return jsonify(ok=True, outlets=xiaomi_dev.outlets(force=request.args.get('force') == '1'))
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
+@app.route('/api/xiaomi/switch', methods=['OPTIONS', 'POST'])
+def api_xiaomi_switch():
+    """切换插座某个开关（总控/分控/USB/童锁/指示灯）。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(force=True, silent=True) or {}
+    try:
+        import xiaomi_dev
+        on = bool(data.get('on'))
+        xiaomi_dev.set_switch(str(data.get('did') or ''), data.get('siid'), data.get('piid'), on)
+        return jsonify(ok=True, on=on)
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
 @app.route('/api/xiaomi/status', methods=['OPTIONS', 'GET'])
 def api_xiaomi_status():
     """小米账号配置状态（不返回密码/令牌）。"""

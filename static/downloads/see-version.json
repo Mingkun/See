@@ -1,11 +1,11 @@
 {
-  "versionCode": 239,
-  "versionName": "3.128",
-  "md5": "d51ee4606d1688138d9b47aebe808ab6",
-  "size": 2157198,
+  "versionCode": 240,
+  "versionName": "3.129",
+  "md5": "ac2c06e12b0d4ef28502ffca402992b9",
+  "size": 2158330,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.128.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.128.apk",
-  "note": "系统设置新增「小米账号（人在传感器）」配置：网页填账号/密码，触发安全验证后收短信验证码完成登录",
-  "publishedAt": 1797686967
+  "apk": "https://5130599.best/see/downloads/see-android-v3.129.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.129.apk",
+  "note": "传感器页新增「插座开关」：小米智能插座总控/分控/USB/童锁/指示灯可点击切换",
+  "publishedAt": 1797687448
 }

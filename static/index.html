@@ -303,6 +303,13 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   .sen-cell .sr { font-size:14px; font-weight:700; line-height:1.25; word-break:break-all; }
   .sen-cell .stt { font-size:11px; opacity:.88; margin-top:5px; }
   .sen-cell .ss { font-size:11px; opacity:.8; margin-top:2px; }
+  .plug-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:8px; padding:2px 0 6px; }
+  .plug-sw { border:1px solid var(--line); border-radius:12px; padding:10px 6px; background:#f8fafc; text-align:center;
+             cursor:pointer; font-size:13px; font-weight:600; color:#475569; user-select:none; -webkit-tap-highlight-color:transparent;
+             transition:background .12s,color .12s; }
+  .plug-sw.on { background:#2563eb; border-color:#2563eb; color:#fff; box-shadow:0 4px 12px rgba(37,99,235,.22); }
+  .plug-sw.busy { opacity:.55; }
+  .plug-sw .pl { display:block; font-size:10.5px; font-weight:400; opacity:.82; margin-top:2px; }
   .sen-cfg-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 0; border-bottom:1px dashed var(--line); font-size:13px; }
   .sen-cfg-row input { flex:1; min-width:90px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:13px; }
   .sen-seg { display:flex; gap:8px; align-items:center; font-size:12.5px; padding:5px 0; border-bottom:1px dashed var(--line); }
@@ -451,6 +458,11 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pt"><span>🛏 房间有人</span><span class="sub" id="senSub">加载中…</span></div>
     <div id="senGrid" class="sen-grid"><div class="hint">加载中…</div></div>
     <div class="hint" id="senHint">橙色=房间有人 · 黑色=无人（每 8 秒刷新）</div>
+  </div>
+  <div class="panel" id="plugPanel">
+    <div class="pt"><span>🔌 插座开关</span><span class="sub" id="plugSub">加载中…</span></div>
+    <div id="plugList"><div class="hint">加载中…</div></div>
+    <div class="hint">点击方块直接切换开关（米家云下发，约 1 秒生效）</div>
   </div>
   <div class="panel" id="senDetailPanel" style="display:none">
     <div class="pt"><span id="senDetailTitle">–</span><button type="button" class="btn sm" onclick="senCloseDetail()">关闭</button></div>
@@ -3417,14 +3429,68 @@ function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
   return p(d.getHours())+':'+p(d.getMinutes()); }
 function senDur(sec){ sec = Math.max(0, Math.round(sec||0)); var m = Math.floor(sec/60), h = Math.floor(m/60);
   if (h) return h+' 小时 '+(m%60)+' 分钟'; return m ? (m+' 分钟') : (sec+' 秒'); }
+var PLUGS = null, PLUG_BUSY = {};
+function plugLoad(){
+  apiFetch(API + '/xiaomi/outlets?force=1').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    PLUGS = d.outlets || [];
+    plugRender();
+  }).catch(function(e){
+    var el = document.getElementById('plugList');
+    if (el) el.innerHTML = '<div class="hint">插座加载失败：'+senEsc(e && e.message || e)+'</div>';
+    var sb = document.getElementById('plugSub');
+    if (sb) sb.textContent = '加载失败';
+  });
+}
+function plugRender(){
+  var el = document.getElementById('plugList'), sb = document.getElementById('plugSub');
+  if (!el) return;
+  var list = PLUGS || [];
+  if (!list.length){ el.innerHTML = '<div class="hint">未发现插座（小米账号下暂无可用插座）</div>'; if (sb) sb.textContent='0 个'; return; }
+  var html = '';
+  list.forEach(function(o){
+    html += '<div style="margin-bottom:10px">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">'
+      + '<span style="font-weight:600;font-size:13px">'+senEsc(o.name)+'</span>'
+      + '<span class="sub" style="font-size:11px">'+(o.online?'在线':'离线')+(o.ip?' · '+senEsc(o.ip):'')+'</span></div>';
+    if (o.error){ html += '<div class="hint">'+senEsc(o.error)+'</div></div>'; return; }
+    html += '<div class="plug-grid">';
+    (o.switches || []).forEach(function(sw){
+      var key = o.did + ':' + sw.siid + ':' + sw.piid;
+      var cls = 'plug-sw' + (sw.on ? ' on' : '') + (PLUG_BUSY[key] ? ' busy' : '');
+      html += '<div class="'+cls+'" onclick="plugToggle(\''+o.did+'\','+sw.siid+','+sw.piid+','+(sw.on?'0':'1')+')">'
+        + senEsc(sw.label) + '<span class="pl">'+(sw.on===null?'未知':(sw.on?'开':'关'))+'</span></div>';
+    });
+    html += '</div></div>';
+  });
+  el.innerHTML = html;
+  var n = list.length, onn = 0;
+  list.forEach(function(o){ (o.switches||[]).forEach(function(sw){ if (sw.on) onn++; }); });
+  if (sb) sb.textContent = n + ' 个插座 · ' + onn + ' 个开关已开';
+}
+function plugToggle(did, siid, piid, on){
+  var key = did + ':' + siid + ':' + piid;
+  if (PLUG_BUSY[key]) return;
+  PLUG_BUSY[key] = 1; plugRender();
+  apiFetch(API + '/xiaomi/switch', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({did: did, siid: siid, piid: piid, on: !!on})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (!d || !d.ok) throw new Error((d && d.error) || '切换失败');
+      return null;
+    })
+    .then(function(){ return new Promise(function(res){ setTimeout(res, 500); }); })
+    .then(function(){ PLUG_BUSY[key] = 0; plugLoad(); })
+    .catch(function(e){ PLUG_BUSY[key] = 0; plugRender(); alert('切换失败：'+(e && e.message || e)); plugLoad(); });
+}
 function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
-function senStart(){ senStop(); senLoad(); }
+function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); }
 function senTick(){
   senStop();
   var v = document.getElementById('viewSen');
   if (!v || v.style.display === 'none') return;
-  SEN_T = setTimeout(function(){ senLoad(); }, 8000);
+  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); }, 8000);
 }
 function senLoad(){
   apiFetch(API + '/presence/stats?days=7').then(function(r){ return r.json(); }).then(function(d){
