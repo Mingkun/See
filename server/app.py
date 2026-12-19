@@ -1808,6 +1808,49 @@ def api_presence_room():
     return jsonify(ok=True, sid=sid, room=room)
 
 
+@app.route('/api/xiaomi/speaker', methods=['OPTIONS', 'GET'])
+def api_xiaomi_speaker():
+    """小爱音箱状态（音量/静音/麦克风/播放状态）。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_speaker
+        return jsonify(xiaomi_speaker.status(force=request.args.get('force') == '1'))
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
+@app.route('/api/xiaomi/speaker/control', methods=['OPTIONS', 'POST'])
+def api_xiaomi_speaker_control():
+    """控制小爱音箱：set 属性（音量/静音/麦克风静音）或 action 动作（播放/暂停/文本/指令…）。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(force=True, silent=True) or {}
+    kind = str(data.get('kind') or '')
+    try:
+        import xiaomi_speaker
+        if kind == 'set':
+            name = str(data.get('name') or '')
+            val = data.get('value')
+            if name == 'volume':
+                val = int(val)
+            xiaomi_speaker.set_prop(name, val)
+            return jsonify(ok=True)
+        if kind == 'action':
+            name = str(data.get('name') or '')
+            xiaomi_speaker.action(name, str(data.get('text') or ''), bool(data.get('silent')))
+            return jsonify(ok=True)
+        return jsonify(ok=False, error='未知操作类型'), 400
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
 @app.route('/api/xiaomi/outlets', methods=['OPTIONS', 'GET'])
 def api_xiaomi_outlets():
     """小米插座列表与各开关状态。"""

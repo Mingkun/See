@@ -310,6 +310,11 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   .plug-sw.on { background:#2563eb; border-color:#2563eb; color:#fff; box-shadow:0 4px 12px rgba(37,99,235,.22); }
   .plug-sw.busy { opacity:.55; }
   .plug-sw .pl { display:block; font-size:10.5px; font-weight:400; opacity:.82; margin-top:2px; }
+  .spk-row { display:flex; align-items:center; gap:8px; padding:6px 0; }
+  .spk-row input[type=range] { flex:1; accent-color:#2563eb; }
+  .spk-inp { flex:1; border:1px solid var(--line); border-radius:10px; padding:8px 10px; font-size:13px; min-width:0; }
+  .spk-lbl { font-size:12px; color:#667085; min-width:36px; }
+  .spk-val { font-size:12px; color:#374151; min-width:28px; text-align:right; }
   .sen-cfg-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 0; border-bottom:1px dashed var(--line); font-size:13px; }
   .sen-cfg-row input { flex:1; min-width:90px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:13px; }
   .sen-seg { display:flex; gap:8px; align-items:center; font-size:12.5px; padding:5px 0; border-bottom:1px dashed var(--line); }
@@ -463,6 +468,10 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pt"><span>🔌 插座开关</span><span class="sub" id="plugSub">加载中…</span></div>
     <div id="plugList"><div class="hint">加载中…</div></div>
     <div class="hint">点击方块直接切换开关（米家云下发，约 1 秒生效）</div>
+  </div>
+  <div class="panel" id="spkPanel">
+    <div class="pt"><span>🔊 小爱音箱</span><span class="sub" id="spkSub">加载中…</span></div>
+    <div id="spkBody"><div class="hint">加载中…</div></div>
   </div>
   <div class="panel" id="senDetailPanel" style="display:none">
     <div class="pt"><span id="senDetailTitle">–</span><button type="button" class="btn sm" onclick="senCloseDetail()">关闭</button></div>
@@ -3429,6 +3438,95 @@ function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
   return p(d.getHours())+':'+p(d.getMinutes()); }
 function senDur(sec){ sec = Math.max(0, Math.round(sec||0)); var m = Math.floor(sec/60), h = Math.floor(m/60);
   if (h) return h+' 小时 '+(m%60)+' 分钟'; return m ? (m+' 分钟') : (sec+' 秒'); }
+var SPK = null, SPK_BUSY = false, SPK_VOL_T = null;
+function spkLoad(){
+  apiFetch(API + '/xiaomi/speaker?force=1').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    SPK = d;
+    spkRender();
+  }).catch(function(e){
+    var el = document.getElementById('spkBody');
+    if (el) el.innerHTML = '<div class="hint">音箱加载失败：'+senEsc(e && e.message || e)+'</div>';
+    var sb = document.getElementById('spkSub'); if (sb) sb.textContent='加载失败';
+  });
+}
+function spkRender(){
+  var el = document.getElementById('spkBody'), sb = document.getElementById('spkSub');
+  if (!el) return;
+  var d = SPK;
+  if (!d || !d.device){ el.innerHTML = '<div class="hint">未发现小爱音箱</div>'; if (sb) sb.textContent='0 个'; return; }
+  var dev = d.device;
+  if (sb) sb.textContent = dev.name + ' · ' + (dev.online ? '在线' : '离线');
+  var dis = SPK_BUSY ? ' busy' : '';
+  var h = '';
+  h += '<div class="spk-row"><span class="spk-lbl">音量</span>'
+    + '<input type="range" min="1" max="100" value="'+(d.volume||0)+'" oninput="document.getElementById(\'spkVolVal\').textContent=this.value" onchange="spkSet(\'volume\',Number(this.value))">'
+    + '<span class="spk-val" id="spkVolVal">'+(d.volume==null?'–':d.volume)+'</span></div>';
+  h += '<div class="plug-grid">'
+    + '<div class="plug-sw'+(d.mute?' on':'')+dis+'" onclick="spkSet(\'mute\','+(d.mute?'false':'true')+')">静音<span class="pl">'+(d.mute?'已静音':'未静音')+'</span></div>'
+    + '<div class="plug-sw'+(d.mic_mute?' on':'')+dis+'" onclick="spkSet(\'mic_mute\','+(d.mic_mute?'false':'true')+')">麦克风<span class="pl">'+(d.mic_mute?'已禁用':'可收音')+'</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'pause\')">暂停<span class="pl">暂停播放</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'play\')">播放<span class="pl">继续播放</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'prev\')">上一首<span class="pl">切歌</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'next\')">下一首<span class="pl">切歌</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'wake\')">唤醒<span class="pl">小爱同学</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'stop_alarm\')">停闹钟<span class="pl">停止响铃</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'play_music\')">播放音乐<span class="pl">继续放歌</span></div>'
+    + '<div class="plug-sw'+dis+'" onclick="spkAct(\'play_radio\')">播放电台<span class="pl">电台</span></div>'
+    + '</div>';
+  h += '<div class="spk-row"><input class="spk-inp" id="spkText" placeholder="要播报的文本（TTS）">'
+    + '<button type="button" class="btn sm primary" onclick="spkText()">🔊 播放文本</button></div>';
+  h += '<div class="spk-row"><input class="spk-inp" id="spkCmd" placeholder="要执行的指令，如：打开客厅灯">'
+    + '<label style="font-size:12px;display:flex;align-items:center;gap:4px;white-space:nowrap"><input type="checkbox" id="spkSilent">静默</label>'
+    + '<button type="button" class="btn sm" onclick="spkDirective()">▶ 执行指令</button></div>';
+  el.innerHTML = h;
+}
+function spkAfter(){
+  SPK_BUSY = false; spkLoad();
+}
+function spkSet(name, val){
+  if (SPK_BUSY) return;
+  if (name === 'volume' && SPK_VOL_T) clearTimeout(SPK_VOL_T);
+  if (name === 'volume') {
+    SPK_VOL_T = setTimeout(function(){
+      SPK_BUSY = true;
+      apiFetch(API + '/xiaomi/speaker/control', {method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({kind:'set', name:name, value:val})})
+        .then(function(r){ return r.json(); })
+        .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'设置失败'); spkAfter(); })
+        .catch(function(e){ SPK_BUSY=false; alert('设置失败：'+(e&&e.message||e)); spkLoad(); });
+    }, 400);
+    return;
+  }
+  SPK_BUSY = true; spkRender();
+  apiFetch(API + '/xiaomi/speaker/control', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({kind:'set', name:name, value:val})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'设置失败'); spkAfter(); })
+    .catch(function(e){ SPK_BUSY=false; alert('设置失败：'+(e&&e.message||e)); spkLoad(); });
+}
+function spkAct(name, text, silent){
+  if (SPK_BUSY) return;
+  SPK_BUSY = true;
+  apiFetch(API + '/xiaomi/speaker/control', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({kind:'action', name:name, text:text||'', silent:!!silent})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'操作失败'); spkAfter(); })
+    .catch(function(e){ SPK_BUSY=false; alert('操作失败：'+(e&&e.message||e)); spkLoad(); });
+}
+function spkText(){
+  var el = document.getElementById('spkText'); var t = el ? el.value.trim() : '';
+  if (!t) { alert('请输入要播报的文本'); return; }
+  spkAct('play_text', t, false);
+  if (el) el.value = '';
+}
+function spkDirective(){
+  var el = document.getElementById('spkCmd'); var t = el ? el.value.trim() : '';
+  if (!t) { alert('请输入要执行的指令'); return; }
+  var s = document.getElementById('spkSilent');
+  spkAct('directive', t, !!(s && s.checked));
+  if (el) el.value = '';
+}
 var PLUGS = null, PLUG_BUSY = {};
 function plugLoad(){
   apiFetch(API + '/xiaomi/outlets?force=1').then(function(r){ return r.json(); }).then(function(d){
@@ -3485,12 +3583,12 @@ function plugToggle(did, siid, piid, on){
 }
 function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
-function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); }
+function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); }
 function senTick(){
   senStop();
   var v = document.getElementById('viewSen');
   if (!v || v.style.display === 'none') return;
-  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); }, 8000);
+  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); }, 8000);
 }
 function senLoad(){
   apiFetch(API + '/presence/stats?days=7').then(function(r){ return r.json(); }).then(function(d){
