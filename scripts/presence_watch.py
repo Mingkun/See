@@ -24,6 +24,7 @@ import time
 
 from micloud import MiCloud
 from micloud.miotspec import MiotSpec
+import requests
 
 ROOT = "/work/see"
 DB = ROOT + "/data/see.db"
@@ -70,6 +71,48 @@ def db_conn():
     """)
     conn.commit()
     return conn
+
+
+
+
+def _has_credentials(env):
+    return bool(env.get("XIAOMI_PASS_TOKEN")) or (
+        bool(env.get("XIAOMI_USER")) and bool(env.get("XIAOMI_PASS")))
+
+
+def make_client(env):
+    """优先用 passToken 换取 serviceToken/ssecurity（免密码、免短信）；否则用账号密码登录。"""
+    pt = env.get("XIAOMI_PASS_TOKEN")
+    if pt:
+        ck = {"passToken": pt}
+        if env.get("XIAOMI_USER_ID"):
+            ck["userId"] = env["XIAOMI_USER_ID"]
+        if env.get("XIAOMI_CUSER_ID"):
+            ck["cUserId"] = env["XIAOMI_CUSER_ID"]
+        s = requests.Session()
+        s.cookies.update(ck)
+        r = s.get("https://account.xiaomi.com/pass/serviceLogin?sid=xiaomiio&_json=true", timeout=20)
+        j = json.loads(r.text.replace("&&&START&&&", ""))
+        if j.get("result") != "ok":
+            raise RuntimeError(f"passToken 登录失败: {j.get('desc') or j.get('code')}")
+        loc = j.get("location")
+        tok = None
+        if loc:
+            r3 = s.get(loc, timeout=20)
+            tok = r3.cookies.get("serviceToken") or s.cookies.get("serviceToken")
+        m = MiCloud(None, None)
+        m.user_id = str(j.get("userId") or env.get("XIAOMI_USER_ID") or "")
+        m.service_token = tok or env.get("XIAOMI_SERVICE_TOKEN")
+        m.ssecurity = j.get("ssecurity") or env.get("XIAOMI_SSECURITY")
+        m.cuser_id = j.get("cUserId") or ck.get("cUserId")
+        m._init_session()
+        if not (m.service_token and m.ssecurity and m.user_id):
+            raise RuntimeError("passToken 登录返回缺少 serviceToken/ssecurity/userId")
+        return m
+    m = MiCloud(env.get("XIAOMI_USER"), env.get("XIAOMI_PASS"))
+    if not m.login():
+        raise RuntimeError("米家账号密码登录失败")
+    return m
 
 
 def load_spec_cache():
@@ -200,14 +243,14 @@ def poll_once(m, sensors, country, conn):
 def main():
     loop_once = "--once" in sys.argv
     env = read_env()
-    if not env.get("XIAOMI_USER") or not env.get("XIAOMI_PASS"):
-        log(f"等待凭据：请创建 {ENV_FILE}（XIAOMI_USER / XIAOMI_PASS，权限 600）")
+    if not _has_credentials(env):
+        log(f"等待凭据：请创建 {ENV_FILE}（XIAOMI_PASS_TOKEN 或 XIAOMI_USER / XIAOMI_PASS，权限 600）")
         if loop_once:
             return 2
         while True:
             time.sleep(30)
             env = read_env()
-            if env.get("XIAOMI_USER") and env.get("XIAOMI_PASS"):
+            if _has_credentials(env):
                 break
     country = env.get("XIAOMI_COUNTRY") or "cn"
     try:
@@ -219,11 +262,25 @@ def main():
     sensors = {}
     last_discover = 0.0
     cache = load_spec_cache()
+
+    def _env_mtime():
+        try:
+            return os.path.getmtime(ENV_FILE)
+        except Exception:  # noqa: BLE001
+            return 0.0
+
+    env_mtime = _env_mtime()
     while True:
         try:
+            mt = _env_mtime()
+            if mt != env_mtime:
+                env_mtime = mt
+                env = read_env()
+                m = None
+                sensors = {}
+                log("检测到凭据文件变化，重新登录")
             if m is None:
-                m = MiCloud(env.get("XIAOMI_USER"), env.get("XIAOMI_PASS"))
-                m.login()
+                m = make_client(env)
                 log("米家登录成功")
             now = time.time()
             if now - last_discover > 600 or not sensors:
@@ -243,7 +300,12 @@ def main():
             if loop_once:
                 return 1
             m = None
-            time.sleep(15)
+            env = read_env()
+            if not _has_credentials(env):
+                while not _has_credentials(env):
+                    time.sleep(30)
+                    env = read_env()
+            time.sleep(20)
 
 
 if __name__ == "__main__":

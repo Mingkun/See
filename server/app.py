@@ -1808,6 +1808,72 @@ def api_presence_room():
     return jsonify(ok=True, sid=sid, room=room)
 
 
+@app.route('/api/xiaomi/status', methods=['OPTIONS', 'GET'])
+def api_xiaomi_status():
+    """小米账号配置状态（不返回密码/令牌）。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_auth
+        return jsonify(xiaomi_auth.status())
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
+@app.route('/api/xiaomi/config', methods=['OPTIONS', 'POST'])
+def api_xiaomi_config():
+    """保存小米账号+密码并尝试登录；需要短信验证时返回 need_verify。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(force=True, silent=True) or {}
+    user = str(data.get('user') or '').strip()
+    password = str(data.get('password') or '')
+    try:
+        import xiaomi_auth
+        res = xiaomi_auth.save_and_login(user, password)
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(res)
+
+
+@app.route('/api/xiaomi/send-code', methods=['OPTIONS', 'POST'])
+def api_xiaomi_send_code():
+    """给待验证的小米登录发送短信验证码。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_auth
+        res = xiaomi_auth.send_code()
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(res)
+
+
+@app.route('/api/xiaomi/verify', methods=['OPTIONS', 'POST'])
+def api_xiaomi_verify():
+    """提交短信验证码完成登录，保存令牌。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(force=True, silent=True) or {}
+    code = str(data.get('code') or '').strip()
+    try:
+        import xiaomi_auth
+        res = xiaomi_auth.verify_code(code)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(res)
+
+
 @app.route('/api/gw/report', methods=['OPTIONS'])
 def api_gw_report_options():
     return _opt('POST, OPTIONS')

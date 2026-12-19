@@ -1,11 +1,11 @@
 {
-  "versionCode": 238,
-  "versionName": "3.127",
-  "md5": "3f8ec7edf911ececd2e7e0bed502e3a3",
-  "size": 2155966,
+  "versionCode": 239,
+  "versionName": "3.128",
+  "md5": "d51ee4606d1688138d9b47aebe808ab6",
+  "size": 2157198,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.127.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.127.apk",
-  "note": "新增「传感器」页：小米人在传感器按房间显示有人/无人格子（橙色有人、黑色无人），统计今日在房时段与时长",
-  "publishedAt": 1797683945
+  "apk": "https://5130599.best/see/downloads/see-android-v3.128.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.128.apk",
+  "note": "系统设置新增「小米账号（人在传感器）」配置：网页填账号/密码，触发安全验证后收短信验证码完成登录",
+  "publishedAt": 1797686967
 }

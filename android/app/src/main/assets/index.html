@@ -552,6 +552,19 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     </div>
     <div id="gwOut" class="sub mt-2"></div>
     </div>
+    <div class="sec">小米账号（人在传感器）</div>
+    <div class="sub ml-0 mt-1" id="xmState">读取中…</div>
+    <input id="xmUser" class="inp mt-1" placeholder="小米账号 / 手机号 / 小米ID" autocomplete="username">
+    <input id="xmPass" type="password" class="inp mt-1" placeholder="密码（保存后不回显）" autocomplete="current-password">
+    <div class="row mt-2">
+      <button type="button" id="xmLoginBtn" onclick="xmSave()" class="btn primary">💾 保存并登录</button>
+    </div>
+    <div class="row mt-2" id="xmCodeRow" style="display:none">
+      <input id="xmCode" class="inp w110" inputmode="numeric" maxlength="6" placeholder="短信验证码">
+      <button type="button" id="xmSendBtn" onclick="xmSend()" class="btn">📨 发送验证码</button>
+      <button type="button" id="xmVerifyBtn" onclick="xmVerify()" class="btn primary">✅ 验证并登录</button>
+    </div>
+    <div class="sub ml-0 mt-1" id="xmOut"></div>
     <div class="sec">同名设备合并</div>
     <div class="sub ml-0 mt-1">同名设备<b>缺省合并</b>：主网关给同一台设备发过不同 IP 的，自动并成一台、历史流量连起来看。确认真是两台不同设备的，点「拆分」。</div>
     <div id="mgBox" class="mt-2"><div class="sub">加载中…</div></div>
@@ -1147,9 +1160,88 @@ setInterval(loadStatus,2000); setInterval(loadDevices,2000); setInterval(loadEve
 setInterval(loadGwStats,15000);
 setInterval(function(){ if(curIp) loadDetail(); },3000);
 var SEE_VERCODE = 0;
-function openSys(){ document.getElementById('sysPanel').style.display='flex'; loadSys(); colLoad(); }
+function openSys(){ document.getElementById('sysPanel').style.display='flex'; loadSys(); colLoad(); if(typeof xmLoad==='function') xmLoad(); }
 function closeSys(){ document.getElementById('sysPanel').style.display='none'; }
 document.getElementById('sysPanel').addEventListener('click', function(e){ if(e.target===this) closeSys(); });
+function xmRender(d){
+  var st=document.getElementById('xmState'), out=document.getElementById('xmOut');
+  if(!st) return;
+  if(!d || !d.ok){ st.textContent='读取小米账号状态失败'; return; }
+  if(d.user && !document.getElementById('xmUser').value) document.getElementById('xmUser').value=d.user;
+  st.textContent = (d.configured?'✅ 已配置':'⚠️ 未配置')
+    + (d.has_token?' · 已登录':(d.has_password?' · 密码已保存（未登录）':''))
+    + (d.pending?' · 等待验证码':'')
+    + (d.user_id?' · 小米ID '+d.user_id:'');
+  var row=document.getElementById('xmCodeRow');
+  if(row) row.style.display = (d.pending||window._xmNeedVerify)?'':'none';
+}
+function xmLoad(){
+  fetch('api/xiaomi/status').then(function(r){return r.json();}).then(function(d){ xmRender(d); })
+    .catch(function(){ var e=document.getElementById('xmState'); if(e) e.textContent='读取失败'; });
+}
+function xmOut(t){ var o=document.getElementById('xmOut'); if(o) o.textContent=t||''; }
+function xmSave(){
+  var u=document.getElementById('xmUser').value.trim();
+  var p=document.getElementById('xmPass').value;
+  var b=document.getElementById('xmLoginBtn');
+  if(!u){ xmOut('请填写小米账号'); return; }
+  xmOut('登录中…'); if(b) b.disabled=true;
+  fetch('api/xiaomi/config', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({user:u,password:p})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(b) b.disabled=false;
+      if(d && d.ok && d.need_verify){
+        window._xmNeedVerify=true;
+        document.getElementById('xmPass').value='';
+        document.getElementById('xmCodeRow').style.display='';
+        xmOut(d.message||'需要短信验证，请点「发送验证码」');
+        document.getElementById('xmSendBtn')&&document.getElementById('xmSendBtn').focus();
+        xmLoad();
+      } else if(d && d.ok){
+        window._xmNeedVerify=false;
+        document.getElementById('xmPass').value='';
+        document.getElementById('xmCode').value='';
+        document.getElementById('xmCodeRow').style.display='none';
+        xmOut('✅ 已保存并登录成功');
+        xmLoad();
+      } else xmOut((d&&d.error)||'登录失败');
+    })
+    .catch(function(){ if(b) b.disabled=false; xmOut('请求失败'); });
+}
+function xmSend(){
+  var b=document.getElementById('xmSendBtn');
+  if(b){ b.disabled=true; b.textContent='发送中…'; }
+  xmOut('正在发送验证码…');
+  fetch('api/xiaomi/send-code', {method:'POST', headers:{'Content-Type':'application/json'}, body:'{}'})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(b){ b.disabled=false; b.textContent='📨 发送验证码'; }
+      xmOut((d&&(d.message||d.error))||'已发送');
+      if(d&&d.ok) xmLoad();
+    })
+    .catch(function(){ if(b){ b.disabled=false; b.textContent='📨 发送验证码'; } xmOut('发送失败'); });
+}
+function xmVerify(){
+  var c=document.getElementById('xmCode').value.trim();
+  var b=document.getElementById('xmVerifyBtn');
+  if(!c){ xmOut('请输入短信验证码'); return; }
+  if(b) b.disabled=true;
+  xmOut('验证中…');
+  fetch('api/xiaomi/verify', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({code:c})})
+    .then(function(r){return r.json();})
+    .then(function(d){
+      if(b) b.disabled=false;
+      if(d && d.ok && !d.need_verify && !d.error){
+        window._xmNeedVerify=false;
+        document.getElementById('xmCode').value='';
+        document.getElementById('xmPass').value='';
+        document.getElementById('xmCodeRow').style.display='none';
+        xmOut('✅ 验证通过，已登录');
+        xmLoad();
+      } else xmOut((d&&(d.error||d.message))||'验证失败');
+    })
+    .catch(function(){ if(b) b.disabled=false; xmOut('验证请求失败'); });
+}
 function loadSys(){
   fetch('api/status').then(function(r){ return r.json(); }).then(function(d){
     if(!d||!d.ok) return;
