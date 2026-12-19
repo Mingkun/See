@@ -1,11 +1,11 @@
 {
-  "versionCode": 242,
-  "versionName": "3.131",
-  "md5": "41da8786857fb6eda1a2a47319af14e2",
-  "size": 2162010,
+  "versionCode": 243,
+  "versionName": "3.132",
+  "md5": "1031c4f37bf29a90d4c23f156b96eed6",
+  "size": 2162238,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.131.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.131.apk",
-  "note": "传感器页新增「智能门铃」管理：电池/工作状态/夜视/ECO/指示灯/音量，移动侦测开关/灵敏度/时段/报警间隔/强拆报警，访客与侦测推送、自动回复、勿扰时段、固件自动升级",
-  "publishedAt": 1797688610
+  "apk": "https://5130599.best/see/downloads/see-android-v3.132.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.132.apk",
+  "note": "底部标签「传感器」改为「米家」并换小米图标，「观察（本机）」改为「观察」",
+  "publishedAt": 1797689204
 }
