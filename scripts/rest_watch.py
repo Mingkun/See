@@ -172,6 +172,18 @@ def _busy_minutes(conn, nm: str, keys: set, lo: int, hi: int) -> set:
     return {r[0] for r in rows if (r[2] or 0) >= REAL_MIN}
 
 
+def _last_traffic_minute(conn, keys: set, lo: int, hi: int) -> int:
+    """该设备窗口内最后一个「有流量」的分钟（含轻量分钟）。非突发设备休息起点用。"""
+    if not keys:
+        return 0
+    marks = ",".join("?" * len(keys))
+    row = conn.execute(
+        f"SELECT MAX((ts/60)*60) FROM gw_samples WHERE devkey IN ({marks})"
+        f" AND ts>? AND ts<=? AND present=1 AND (up+down)>0",
+        (*keys, lo, hi)).fetchone()
+    return int(row[0] or 0) if row else 0
+
+
 def _device_groups(conn, now: int, exclude: set):
     """时间线选中列表展开为 [(显示名, devkey 集合)]（按名字聚合抗换 IP；排除监控目标）。"""
     try:
@@ -258,6 +270,11 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
             cs = _busy_clusters(bm, now - LOOKBACK)
             # 有簇按簇尾回溯；没有簇（全是孤立抖动）回退到最后一个繁忙分钟
             endm = cs[-1][-1] if cs else (max(bm) if bm else 0)
+            _th, _burst = _dev_policy(nm)
+            if not _burst:
+                lm = _last_traffic_minute(conn, keys, now - LOOKBACK, now)
+                if lm > endm:
+                    endm = lm
             if endm and endm + 60 > last_busy:
                 last_busy = endm + 60
                 last_dev = nm
@@ -369,10 +386,18 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
         window = [end_m - 60 * i for i in range(START_MIN)]
         if not any(m in busy for m in window) and sum(1 for m in window if qualify(m)) >= START_ONLINE:
             start = None
+            _th, _burst = _dev_policy(name)
             for m in range(end_m, end_m - LOOKBACK, -60):
                 if m in busy:
                     start = m + 60
                     break
+                # 非突发设备（手机/平板）：轻量有流量分钟也算「非空闲」，
+                # 休息起点从最后一个有流量分钟之后算起（避免把非空闲分钟算进休息）。
+                if not _burst:
+                    v = rows.get(m)
+                    if v and v[0] > 0:
+                        start = m + 60
+                        break
             if start is None:
                 start = end_m - 60 * (START_MIN - 1)
             resting, since = True, start
