@@ -1769,6 +1769,45 @@ def api_rest_stats():
     return jsonify(ok=True, **data)
 
 
+@app.route('/api/presence/stats', methods=['OPTIONS', 'GET'])
+def api_presence_stats():
+    """房间有人统计（小米人在传感器）：每个房间/传感器今日在房时段、时长与近 N 天。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        days = max(1, min(int(request.args.get('days', 7)), 30))
+    except Exception:  # noqa: BLE001
+        days = 7
+    try:
+        import presence as _presence
+        data = _presence.stats(days=days)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(ok=True, **data)
+
+
+@app.route('/api/presence/room', methods=['OPTIONS', 'POST'])
+def api_presence_room():
+    """给传感器设置房间名。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(silent=True) or {}
+    sid = str(data.get('sid', '')).strip()
+    room = str(data.get('room', '')).strip()[:40]
+    if not sid:
+        return jsonify(ok=False, error='缺少 sid'), 400
+    try:
+        import presence as _presence
+        _presence.set_room(sid, room)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    return jsonify(ok=True, sid=sid, room=room)
+
+
 @app.route('/api/gw/report', methods=['OPTIONS'])
 def api_gw_report_options():
     return _opt('POST, OPTIONS')

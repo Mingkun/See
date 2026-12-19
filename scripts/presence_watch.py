@@ -1,0 +1,250 @@
+#!/usr/bin/env python3
+# coding: utf-8
+"""小米「人在传感器」轮询：米家云 API → see.db 的 presence_samples / presence_sensors。
+
+凭据文件：/etc/see/xiaomi.env（600），内容：
+  XIAOMI_USER=小米账号/手机号/邮箱/小米ID
+  XIAOMI_PASS=密码
+可选：
+  XIAOMI_COUNTRY=cn
+  PRESENCE_POLL=8
+
+传感器经小爱音箱（蓝牙 Mesh 网关）接入米家，本地读不到，只能走米家云 miotspec/prop/get。
+未建凭据文件时本脚本每 30 秒检查一次，不报错退出，等文件出现后自动开始轮询。
+"""
+from __future__ import annotations
+
+import datetime
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+
+from micloud import MiCloud
+from micloud.miotspec import MiotSpec
+
+ROOT = "/work/see"
+DB = ROOT + "/data/see.db"
+ENV_FILE = "/etc/see/xiaomi.env"
+SPEC_CACHE = ROOT + "/data/presence-specs.json"
+MANUAL_FILE = ROOT + "/data/presence-sensors.json"   # 可选：{ "sensor名或did": {"siid":2,"piid":1} }
+POLL_DEFAULT = 8
+
+
+def log(msg):
+    ts = datetime.datetime.now().strftime("%m-%d %H:%M:%S")
+    print(f"{ts} {msg}", flush=True)
+
+
+def read_env():
+    env = {}
+    try:
+        with open(ENV_FILE, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                env[k.strip()] = v.strip().strip('"').strip("'")
+    except FileNotFoundError:
+        return {}
+    except Exception as exc:  # noqa: BLE001
+        log(f"读取 {ENV_FILE} 失败: {exc}")
+        return {}
+    return env
+
+
+def db_conn():
+    conn = sqlite3.connect(DB, timeout=20)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS presence_samples(
+        ts INTEGER, sid TEXT, present INTEGER DEFAULT 0,
+        PRIMARY KEY(ts, sid));
+    CREATE INDEX IF NOT EXISTS idx_presence_sid_ts ON presence_samples(sid, ts);
+    CREATE TABLE IF NOT EXISTS presence_sensors(
+        sid TEXT PRIMARY KEY, name TEXT DEFAULT '', room TEXT DEFAULT '',
+        model TEXT DEFAULT '', updated REAL DEFAULT 0);
+    """)
+    conn.commit()
+    return conn
+
+
+def load_spec_cache():
+    try:
+        with open(SPEC_CACHE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def save_spec_cache(cache):
+    tmp = SPEC_CACHE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False)
+    os.replace(tmp, SPEC_CACHE)
+
+
+def find_occupancy_props(schema):
+    """从 miot spec 里找占用/有人属性，返回 [(siid, piid)]。"""
+    out = []
+    for svc in schema.get("services") or []:
+        for prop in svc.get("properties") or []:
+            nm = ((prop.get("name") or "") + " " + (prop.get("type") or "")).lower()
+            if any(x in nm for x in ("occupancy", "presence", "motion", "someone", "human")):
+                out.append((svc.get("iid"), prop.get("iid")))
+    return out
+
+
+def discover_sensors(m, devices, cache):
+    """返回 {did: {"siid":..,"piid":..,"name":..,"model":..}}。"""
+    manual = {}
+    try:
+        with open(MANUAL_FILE, encoding="utf-8") as f:
+            manual = json.load(f) or {}
+    except Exception:  # noqa: BLE001
+        pass
+    result = {}
+    dirty = False
+    for d in devices:
+        did = str(d.get("did") or "")
+        name = str(d.get("name") or "")
+        model = str(d.get("model") or "")
+        urn = str(d.get("urn") or "")
+        key = did or name
+        if key in manual:
+            result[did] = {"siid": int(manual[key]["siid"]), "piid": int(manual[key]["piid"]),
+                           "name": name, "model": model}
+            continue
+        if model in manual:
+            result[did] = {"siid": int(manual[model]["siid"]), "piid": int(manual[model]["piid"]),
+                           "name": name, "model": model}
+            continue
+        # 初筛：名字/型号像人在传感器，或有 urn 的蓝牙子设备都试（结果按 urn 缓存）
+        looks = any(x in (name + model).lower() for x in ("人在", "presence", "occupancy", "人体"))
+        if not urn:
+            continue
+        if urn not in cache:
+            try:
+                schema = MiotSpec.get_spec_for_urn(urn)
+                props = find_occupancy_props(schema)
+                cache[urn] = props
+                dirty = True
+            except Exception as exc:  # noqa: BLE001
+                cache[urn] = []
+                dirty = True
+                log(f"取 spec 失败 {name} {urn}: {exc}")
+                if not looks:
+                    continue
+        props = cache.get(urn) or []
+        if props:
+            siid, piid = props[0]
+            result[did] = {"siid": siid, "piid": piid, "name": name, "model": model}
+    if dirty:
+        try:
+            save_spec_cache(cache)
+        except Exception:  # noqa: BLE001
+            pass
+    return result
+
+
+def api_url(m, country):
+    return m._get_api_url(country) + "/miotspec/prop/get"
+
+
+def poll_once(m, sensors, country, conn):
+    params = []
+    meta = {}
+    for did, s in sensors.items():
+        params.append({"did": did, "siid": s["siid"], "piid": s["piid"]})
+        meta[did] = s
+    if not params:
+        return 0
+    payload = {"params": params, "datatype": 1}
+    resp = m.request(api_url(m, country), {"data": json.dumps(payload)})
+    data = json.loads(resp) if isinstance(resp, str) else resp
+    ts = int(time.time())
+    rows = []
+    for item in (data or {}).get("result") or []:
+        did = str(item.get("did") or "")
+        if did not in meta:
+            continue
+        val = item.get("value")
+        if isinstance(val, bool):
+            present = int(val)
+        elif isinstance(val, (int, float)):
+            present = 1 if val else 0
+        elif isinstance(val, str):
+            present = 1 if val.strip().lower() in ("1", "true", "on", "有人") else 0
+        else:
+            present = 0
+        rows.append((ts, did, present))
+        if item.get("code") not in (0, None) and not rows:
+            log(f"属性读取失败 {meta[did]['name']} code={item.get('code')}")
+    if not rows:
+        return 0
+    conn.executemany(
+        "INSERT INTO presence_samples(ts,sid,present) VALUES(?,?,?)"
+        " ON CONFLICT(ts,sid) DO UPDATE SET present=excluded.present", rows)
+    conn.executemany(
+        "INSERT INTO presence_sensors(sid,name,room,model,updated) VALUES(?,?,?,?,?)"
+        " ON CONFLICT(sid) DO UPDATE SET name=excluded.name, model=excluded.model, updated=excluded.updated",
+        [(did, meta[did]["name"], "", meta[did]["model"], time.time()) for did in meta])
+    conn.commit()
+    return len(rows)
+
+
+def main():
+    loop_once = "--once" in sys.argv
+    env = read_env()
+    if not env.get("XIAOMI_USER") or not env.get("XIAOMI_PASS"):
+        log(f"等待凭据：请创建 {ENV_FILE}（XIAOMI_USER / XIAOMI_PASS，权限 600）")
+        if loop_once:
+            return 2
+        while True:
+            time.sleep(30)
+            env = read_env()
+            if env.get("XIAOMI_USER") and env.get("XIAOMI_PASS"):
+                break
+    country = env.get("XIAOMI_COUNTRY") or "cn"
+    try:
+        poll_sec = max(3, min(int(env.get("PRESENCE_POLL") or POLL_DEFAULT), 60))
+    except Exception:  # noqa: BLE001
+        poll_sec = POLL_DEFAULT
+    conn = db_conn()
+    m = None
+    sensors = {}
+    last_discover = 0.0
+    cache = load_spec_cache()
+    while True:
+        try:
+            if m is None:
+                m = MiCloud(env.get("XIAOMI_USER"), env.get("XIAOMI_PASS"))
+                m.login()
+                log("米家登录成功")
+            now = time.time()
+            if now - last_discover > 600 or not sensors:
+                devices = m.get_devices(country=country) or []
+                new_sensors = discover_sensors(m, devices, cache)
+                if new_sensors or not sensors:
+                    sensors = new_sensors
+                    names = [f"{v['name']}({k[-6:]})" for k, v in sensors.items()]
+                    log(f"发现人在传感器 {len(sensors)} 个: {', '.join(names)}")
+                last_discover = now
+            n = poll_once(m, sensors, country, conn)
+            if loop_once:
+                return 0 if n >= 0 else 1
+            time.sleep(poll_sec)
+        except Exception as exc:  # noqa: BLE001
+            log(f"轮询出错: {type(exc).__name__}: {exc}")
+            if loop_once:
+                return 1
+            m = None
+            time.sleep(15)
+
+
+if __name__ == "__main__":
+    sys.exit(main() or 0)

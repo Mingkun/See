@@ -294,6 +294,19 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   /* 监控页：设备的 无线/有线 标签可点按手动改（挂子路由/AP 下的默认判无线） */
   .lkbtn { cursor:pointer; -webkit-tap-highlight-color:transparent; border-bottom:1px dashed #b6c2d2; padding:0 1px; }
   .lkbtn.fixed { color:var(--brand); font-weight:600; border-bottom-style:solid; }
+  /* 房间有人（传感器）页 */
+  .sen-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(128px,1fr)); gap:10px; padding:4px 0 2px; }
+  .sen-cell { border-radius:14px; padding:11px 10px; min-height:92px; background:#111827; color:#fff; cursor:pointer;
+              border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; justify-content:space-between;
+              transition:background .35s, box-shadow .35s; -webkit-tap-highlight-color:transparent; }
+  .sen-cell.on { background:linear-gradient(145deg,#fb923c,#f97316); box-shadow:0 6px 18px rgba(249,115,22,.28); }
+  .sen-cell .sr { font-size:14px; font-weight:700; line-height:1.25; word-break:break-all; }
+  .sen-cell .stt { font-size:11px; opacity:.88; margin-top:5px; }
+  .sen-cell .ss { font-size:11px; opacity:.8; margin-top:2px; }
+  .sen-cfg-row { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:7px 0; border-bottom:1px dashed var(--line); font-size:13px; }
+  .sen-cfg-row input { flex:1; min-width:90px; padding:6px 8px; border:1px solid var(--line); border-radius:8px; font-family:inherit; font-size:13px; }
+  .sen-seg { display:flex; gap:8px; align-items:center; font-size:12.5px; padding:5px 0; border-bottom:1px dashed var(--line); }
+  .sen-seg .dot { width:8px; height:8px; border-radius:50%; background:#f97316; flex:none; }
   /* 休息统计页 */
   .rest-bars { display:flex; gap:6px; align-items:stretch; height:96px; padding:2px 0 0; }
   .rest-bar { flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; min-width:0; }
@@ -433,6 +446,22 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   </div>
 </div>
 
+<div id="viewSen" style="display:none">
+  <div class="panel">
+    <div class="pt"><span>🛏 房间有人</span><span class="sub" id="senSub">加载中…</span></div>
+    <div id="senGrid" class="sen-grid"><div class="hint">加载中…</div></div>
+    <div class="hint" id="senHint">橙色=房间有人 · 黑色=无人（每 8 秒刷新）</div>
+  </div>
+  <div class="panel" id="senDetailPanel" style="display:none">
+    <div class="pt"><span id="senDetailTitle">–</span><button type="button" class="btn sm" onclick="senCloseDetail()">关闭</button></div>
+    <div id="senDetailBody"></div>
+  </div>
+  <div class="panel">
+    <div class="pt"><span>⚙ 传感器与房间</span><span class="sub" id="senCfgSub"></span></div>
+    <div id="senCfgList"><div class="hint">加载中…</div></div>
+    <div class="hint">传感器来自米家云（小米人在传感器）。给每个传感器填写房间名后保存；同一房间可放多个传感器。</div>
+  </div>
+</div>
 <div id="viewRest" style="display:none">
   <div id="restDetailMask" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:60;align-items:center;justify-content:center;padding:16px" onclick="if(event.target===this)rdClose()">
     <div style="background:#fff;border-radius:14px;max-width:420px;width:100%;max-height:80vh;overflow:auto;padding:14px 16px">
@@ -571,6 +600,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   <button id="tabRest" type="button" onclick="seeTab('rest')" class="tab"><span class="sym">😴</span>休息</button>
   <button id="tabAn" type="button" onclick="seeTab('an')" class="tab"><span class="sym">📈</span>分析</button>
   <button id="tabMon" type="button" onclick="seeTab('mon')" class="tab on"><span class="sym">📊</span>监控</button>
+  <button id="tabSen" type="button" onclick="seeTab('sen')" class="tab"><span class="sym">🛏</span>传感器</button>
   <button id="tabObs" type="button" onclick="seeTab('obs')" class="tab"><span class="sym">👁</span>观察（本机）</button>
 </div>
 <script>
@@ -581,6 +611,11 @@ function seeTab(w){
   document.getElementById('viewObs').style.display = w==='obs' ? '' : 'none';
   document.getElementById('viewAn').style.display = w==='an' ? '' : 'none';
   document.getElementById('viewRest').style.display = w==='rest' ? '' : 'none';
+  var _vsen = document.getElementById('viewSen');
+  if (_vsen) _vsen.style.display = w==='sen' ? '' : 'none';
+  var _tsen = document.getElementById('tabSen');
+  if (_tsen) _tsen.style.color = w==='sen' ? '#2563eb' : '#69737f';
+  if (w==='sen') { senStart(); } else if (typeof senStop === 'function') { senStop(); }
   document.getElementById('tabMon').style.color = w==='mon' ? '#2563eb' : '#69737f';
   document.getElementById('tabObs').style.color = w==='obs' ? '#2563eb' : '#69737f';
   document.getElementById('tabAn').style.color = w==='an' ? '#2563eb' : '#69737f';
@@ -3282,6 +3317,108 @@ checkSession().then(function(){ boot(); });
     <div class="lgfoot" id="loginFoot"></div>
   </div>
 </div>
-<script>document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('button,.btn,.tab'))e.preventDefault();});</script>
+<script>document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('button,.btn,.tab'))e.preventDefault();});
+/* ===== 房间有人（小米人在传感器） ===== */
+var SEN = null; var SEN_T = null; var SEN_DETAIL = '';
+function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
+  function p(n){ return (n<10?'0':'')+n; }
+  return p(d.getHours())+':'+p(d.getMinutes()); }
+function senDur(sec){ sec = Math.max(0, Math.round(sec||0)); var m = Math.floor(sec/60), h = Math.floor(m/60);
+  if (h) return h+' 小时 '+(m%60)+' 分钟'; return m ? (m+' 分钟') : (sec+' 秒'); }
+function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
+function senStart(){ senStop(); senLoad(); }
+function senTick(){
+  senStop();
+  var v = document.getElementById('viewSen');
+  if (!v || v.style.display === 'none') return;
+  SEN_T = setTimeout(function(){ senLoad(); }, 8000);
+}
+function senLoad(){
+  apiFetch(API + '/presence/stats?days=7').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    SEN = d;
+    senRender();
+    senTick();
+  }).catch(function(e){
+    var g = document.getElementById('senGrid');
+    if (g) g.innerHTML = '<div class="hint">加载失败：'+senEsc(e && e.message || e)+'</div>';
+    senTick();
+  });
+}
+function senRender(){
+  var d = SEN; if (!d) return;
+  var rooms = d.rooms || [], sensors = d.sensors || [];
+  var occupied = rooms.filter(function(r){ return r.occupied; }).length;
+  document.getElementById('senSub').textContent = '共 '+rooms.length+' 个房间 · '+occupied+' 个有人 · '+senHM(d.now);
+  var g = document.getElementById('senGrid');
+  if (!rooms.length){
+    g.innerHTML = '<div class="hint">还没有传感器：请在服务器创建 /etc/see/xiaomi.env 并等待轮询（见 see-presence 服务）</div>';
+  } else {
+    g.innerHTML = rooms.map(function(r, i){
+      var cls = 'sen-cell' + (r.occupied ? ' on' : '');
+      var st = r.occupied ? '有人' + (r.since ? ' · 自 '+senHM(r.since) : '') : '无人';
+      return '<div class="'+cls+'" onclick="senRoomDetailIdx('+i+')">'
+        + '<div><div class="sr">'+senEsc(r.room)+'</div><div class="stt">'+st+'</div></div>'
+        + '<div class="ss">今日 '+senDur((r.today||{}).sec)+'</div></div>';
+    }).join('');
+  }
+  var cl = document.getElementById('senCfgList');
+  if (!sensors.length){
+    cl.innerHTML = '<div class="hint">暂无传感器记录</div>';
+  } else {
+    cl.innerHTML = sensors.map(function(s, i){
+      return '<div class="sen-cfg-row"><span style="min-width:110px;flex:0 0 auto">'+senEsc(s.name)
+        + '<span class="sub" style="font-size:10.5px"> '+senEsc(String(s.sid).slice(-6))+'</span></span>'
+        + '<input id="senRoom_'+i+'" value="'+senEsc(s.room||'')+'" placeholder="房间名，如 卧室">'
+        + '<button type="button" class="btn sm" onclick="senSaveRoom('+i+')">保存</button></div>';
+    }).join('');
+  }
+  document.getElementById('senCfgSub').textContent = sensors.length ? (sensors.length+' 个传感器') : '';
+  if (SEN_DETAIL) senRoomDetail(SEN_DETAIL, true);
+}
+function senSaveRoom(i){
+  if (!SEN || !SEN.sensors || !SEN.sensors[i]) return;
+  var s = SEN.sensors[i];
+  var inp = document.getElementById('senRoom_'+i);
+  var room = inp ? inp.value.trim() : '';
+  apiFetch(API + '/presence/room', { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ sid: s.sid, room: room }) })
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if (d && d.ok) { s.room = room; senLoad(); }
+      else alert((d && d.error) || '保存失败');
+    }).catch(function(){ alert('保存失败'); });
+}
+function senRoomDetailIdx(i){ if (!SEN || !SEN.rooms || !SEN.rooms[i]) return; senRoomDetail(SEN.rooms[i].room); }
+function senRoomDetail(room, silent){
+  SEN_DETAIL = room;
+  if (!SEN) return;
+  var r = (SEN.rooms || []).filter(function(x){ return x.room === room; })[0];
+  var p = document.getElementById('senDetailPanel');
+  if (!r){ p.style.display = 'none'; SEN_DETAIL = ''; return; }
+  p.style.display = '';
+  document.getElementById('senDetailTitle').textContent = room + ' · ' + (r.occupied ? '有人' : '无人');
+  var segs = (r.today || {}).segments || [];
+  var h = '<div class="sub" style="font-size:12px;margin-bottom:6px">今日在房 '+senDur((r.today||{}).sec)
+    + ' · '+(r.today||{}).count+' 段'+(r.since ? ' · 当前自 '+senHM(r.since)+' 起' : '')+'</div>';
+  if (!segs.length) h += '<div class="hint">今天还没有在房记录</div>';
+  segs.slice().reverse().forEach(function(x){
+    h += '<div class="sen-seg"><span class="dot"></span><span>'+senHM(x.start)+' – '+(x.ongoing ? '现在' : senHM(x.end))
+      + '</span><span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
+  });
+  var days = r.days || [];
+  if (days.length > 1){
+    h += '<div class="sub" style="font-size:11px;margin:10px 0 4px">近 '+days.length+' 天</div>';
+    days.forEach(function(dd){
+      h += '<div class="sen-seg" style="border-bottom:none;padding:2px 0"><span class="sub" style="width:42px">'+senEsc(dd.date)
+        + '</span><span>'+senDur(dd.sec)+'</span><span class="sub" style="margin-left:auto">'+dd.count+' 段</span></div>';
+    });
+  }
+  document.getElementById('senDetailBody').innerHTML = h;
+  if (!silent) p.scrollIntoView({behavior:'smooth', block:'nearest'});
+}
+function senCloseDetail(){ SEN_DETAIL = ''; var p = document.getElementById('senDetailPanel'); if (p) p.style.display = 'none'; }
+</script>
 </body>
 </html>

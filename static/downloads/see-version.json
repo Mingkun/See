@@ -1,11 +1,11 @@
 {
-  "versionCode": 237,
-  "versionName": "3.126",
-  "md5": "8263ac422ec6f4b74adf3451df95b46c",
-  "size": 2153042,
+  "versionCode": 238,
+  "versionName": "3.127",
+  "md5": "3f8ec7edf911ececd2e7e0bed502e3a3",
+  "size": 2155966,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.126.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android.apk",
-  "note": "设备状态优先判定：休息中优先于「在线无流量/离线」（进入无流量/离线前在休息→仍判休息）",
-  "publishedAt": "2026-12-19 19:32"
+  "apk": "https://5130599.best/see/downloads/see-android-v3.127.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.127.apk",
+  "note": "新增「传感器」页：小米人在传感器按房间显示有人/无人格子（橙色有人、黑色无人），统计今日在房时段与时长",
+  "publishedAt": 1797683945
 }
