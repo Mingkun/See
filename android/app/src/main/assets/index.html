@@ -3460,6 +3460,8 @@ function dbLoad(){
 function dbRender(){
   var el = document.getElementById('dbBody'), sb = document.getElementById('dbSub');
   if (!el) return;
+  if (uiEditing('dbBody')) return;
+  var keep = uiSnap(['dbMotionTime','dbReplyItem','dbReplyWeek','dbReplyTime','dbRingTime']);
   var d = DB;
   if (!d || !d.device){ el.innerHTML = '<div class="hint">未发现智能门铃</div>'; if (sb) sb.textContent='0 个'; return; }
   if (sb) sb.textContent = d.device.name + ' · ' + (d.device.online ? '在线' : '低功耗/离线');
@@ -3504,6 +3506,7 @@ function dbRender(){
     + '<input class="spk-inp" id="dbRingTime" value="'+senEsc(d.ringer_time||'')+'" placeholder="22:00-09:00">'
     + '<button type="button" class="btn sm" onclick="dbSaveInput(\'ringer_time\',\'dbRingTime\')">保存</button></div>';
   el.innerHTML = h;
+  uiRestore(keep);
 }
 function dbSet(name, val, quiet){
   if (DB_BUSY) return Promise.resolve();
@@ -3554,6 +3557,32 @@ function dbSaveReply(){
     .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'保存失败'); DB_BUSY = false; dbLoad(); })
     .catch(function(e){ DB_BUSY = false; alert('保存失败：'+(e&&e.message||e)); dbLoad(); });
 }
+function uiEditing(panelId){
+  var panel = document.getElementById(panelId);
+  var a = document.activeElement;
+  if (!panel || !a || !panel.contains(a)) return false;
+  var tag = (a.tagName || '').toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select';
+}
+function uiSnap(ids){
+  var act = document.activeElement, k = {};
+  (ids || []).forEach(function(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    k[id] = {v: el.value, f: act === el, s: el.selectionStart, e: el.selectionEnd,
+             c: el.type === 'checkbox' ? el.checked : null};
+  });
+  return k;
+}
+function uiRestore(k){
+  Object.keys(k || {}).forEach(function(id){
+    var el = document.getElementById(id), o = k[id];
+    if (!el || !o) return;
+    if (o.v != null && el.value !== o.v) el.value = o.v;
+    if (o.c != null && el.type === 'checkbox') el.checked = o.c;
+    if (o.f) { try { el.focus(); if (o.s != null && el.setSelectionRange) el.setSelectionRange(o.s, o.e); } catch (e) {} }
+  });
+}
 var SPK = null, SPK_BUSY = false, SPK_VOL_T = null;
 function spkLoad(){
   apiFetch(API + '/xiaomi/speaker?force=1').then(function(r){ return r.json(); }).then(function(d){
@@ -3569,6 +3598,8 @@ function spkLoad(){
 function spkRender(){
   var el = document.getElementById('spkBody'), sb = document.getElementById('spkSub');
   if (!el) return;
+  if (uiEditing('spkBody')) return;
+  var keep = uiSnap(['spkText','spkCmd','spkSilent']);
   var d = SPK;
   if (!d || !d.device){ el.innerHTML = '<div class="hint">未发现小爱音箱</div>'; if (sb) sb.textContent='0 个'; return; }
   var dev = d.device;
@@ -3596,6 +3627,7 @@ function spkRender(){
     + '<label style="font-size:12px;display:flex;align-items:center;gap:4px;white-space:nowrap"><input type="checkbox" id="spkSilent">静默</label>'
     + '<button type="button" class="btn sm" onclick="spkDirective()">▶ 执行指令</button></div>';
   el.innerHTML = h;
+  uiRestore(keep);
 }
 function spkAfter(){
   SPK_BUSY = false; spkLoad();

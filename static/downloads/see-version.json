@@ -1,11 +1,11 @@
 {
-  "versionCode": 243,
-  "versionName": "3.132",
-  "md5": "1031c4f37bf29a90d4c23f156b96eed6",
-  "size": 2162238,
+  "versionCode": 244,
+  "versionName": "3.133",
+  "md5": "20c5089bb3bee79cb1b9f96ea46de413",
+  "size": 2162714,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.132.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.132.apk",
-  "note": "底部标签「传感器」改为「米家」并换小米图标，「观察（本机）」改为「观察」",
-  "publishedAt": 1797689204
+  "apk": "https://5130599.best/see/downloads/see-android-v3.133.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.133.apk",
+  "note": "修复米家页小爱音箱/智能门铃输入框在自动刷新时被清空：编辑中输入框不再重绘并保留已输入内容",
+  "publishedAt": 1797689626
 }
