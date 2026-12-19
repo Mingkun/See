@@ -473,6 +473,10 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pt"><span>🔊 小爱音箱</span><span class="sub" id="spkSub">加载中…</span></div>
     <div id="spkBody"><div class="hint">加载中…</div></div>
   </div>
+  <div class="panel" id="dbPanel">
+    <div class="pt"><span>🚪 智能门铃</span><span class="sub" id="dbSub">加载中…</span></div>
+    <div id="dbBody"><div class="hint">加载中…</div></div>
+  </div>
   <div class="panel" id="senDetailPanel" style="display:none">
     <div class="pt"><span id="senDetailTitle">–</span><button type="button" class="btn sm" onclick="senCloseDetail()">关闭</button></div>
     <div id="senDetailBody"></div>
@@ -3438,6 +3442,118 @@ function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
   return p(d.getHours())+':'+p(d.getMinutes()); }
 function senDur(sec){ sec = Math.max(0, Math.round(sec||0)); var m = Math.floor(sec/60), h = Math.floor(m/60);
   if (h) return h+' 小时 '+(m%60)+' 分钟'; return m ? (m+' 分钟') : (sec+' 秒'); }
+var DB = null, DB_BUSY = false, DB_VOL_T = null;
+var DB_NIGHT = ['关闭','打开','自动'];
+var DB_SENS = ['低','中','高'];
+var DB_INTERVALS = [0,5,15,30,60,180];
+var DB_NEXT = function(arr, cur){ var i = arr.indexOf(cur); return arr[(i + 1) % arr.length]; };
+function dbLoad(){
+  apiFetch(API + '/xiaomi/doorbell?force=1').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    DB = d; dbRender();
+  }).catch(function(e){
+    var el = document.getElementById('dbBody');
+    if (el) el.innerHTML = '<div class="hint">门铃加载失败：'+senEsc(e && e.message || e)+'</div>';
+    var sb = document.getElementById('dbSub'); if (sb) sb.textContent='加载失败';
+  });
+}
+function dbRender(){
+  var el = document.getElementById('dbBody'), sb = document.getElementById('dbSub');
+  if (!el) return;
+  var d = DB;
+  if (!d || !d.device){ el.innerHTML = '<div class="hint">未发现智能门铃</div>'; if (sb) sb.textContent='0 个'; return; }
+  if (sb) sb.textContent = d.device.name + ' · ' + (d.device.online ? '在线' : '低功耗/离线');
+  var dis = DB_BUSY ? ' busy' : '';
+  var h = '';
+  if (!d.device.online) h += '<div class="hint" style="color:#b45309">门铃当前低功耗离线（读取的是云端最新上报值）；调整设置需门铃短暂上线，可按门铃或触发移动侦测后重试。</div>';
+  h += '<div class="spk-row" style="flex-wrap:wrap;gap:6px;font-size:12px;color:#475569">'
+    + '<span>🔋 电池 <b>'+(d.battery==null?'–':d.battery)+'%</b></span>'
+    + '<span>· 工作状态 <b>'+((d.status===2)?'忙碌':(d.status===1?'空闲':'–'))+'</b></span>'
+    + '<span>· 夜视 <b>'+(DB_NIGHT[d.night_shot]||'–')+'</b></span></div>';
+  h += '<div style="font-size:12px;color:#94a3b8;margin:4px 0 2px">基础设置</div><div class="plug-grid">'
+    + '<div class="plug-sw'+(d.night_shot===1||d.night_shot===2?' on':'')+dis+'" onclick="dbCycle(\'night_shot\',[0,1,2],DB_NIGHT)">夜视<span class="pl">'+(DB_NIGHT[d.night_shot]||'–')+'</span></div>'
+    + '<div class="plug-sw'+(d.eco?' on':'')+dis+'" onclick="dbSet(\'eco\','+(!d.eco)+')">ECO<span class="pl">'+(d.eco?'已开启':'关闭')+'</span></div>'
+    + '<div class="plug-sw'+(d.indicator?' on':'')+dis+'" onclick="dbSet(\'indicator\','+(!d.indicator)+')">指示灯<span class="pl">'+(d.indicator?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.tamper_alarm?' on':'')+dis+'" onclick="dbSet(\'tamper_alarm\','+(!d.tamper_alarm)+')">强拆报警<span class="pl">'+(d.tamper_alarm?'开':'关')+'</span></div>'
+    + '</div>';
+  h += '<div class="spk-row"><span class="spk-lbl">音量</span>'
+    + '<input type="range" min="0" max="100" value="'+(d.volume||0)+'" oninput="document.getElementById(\'dbVolVal\').textContent=this.value" onchange="dbSet(\'volume\',Number(this.value))">'
+    + '<span class="spk-val" id="dbVolVal">'+(d.volume==null?'–':d.volume)+'</span></div>';
+  h += '<div style="font-size:12px;color:#94a3b8;margin:8px 0 2px">移动侦测</div><div class="plug-grid">'
+    + '<div class="plug-sw'+(d.motion?' on':'')+dis+'" onclick="dbSet(\'motion\','+(!d.motion)+')">移动侦测<span class="pl">'+(d.motion?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.sensitivity===2?' on':'')+dis+'" onclick="dbCycle(\'sensitivity\',[0,1,2],DB_SENS)">灵敏度<span class="pl">'+(DB_SENS[d.sensitivity]||'–')+'</span></div>'
+    + '<div class="plug-sw'+(d.alarm_interval?' on':'')+dis+'" onclick="dbCycle(\'alarm_interval\',DB_INTERVALS,DB_INTERVALS.map(function(v){return v+\'秒\';}))">报警间隔<span class="pl">'+(d.alarm_interval==null?'–':d.alarm_interval+'秒')+'</span></div>'
+    + '</div>';
+  h += '<div class="spk-row"><span class="spk-lbl" style="min-width:72px">侦测时段</span>'
+    + '<input class="spk-inp" id="dbMotionTime" value="'+senEsc(d.motion_time||'')+'" placeholder="如 00:00-23:59">'
+    + '<button type="button" class="btn sm" onclick="dbSaveInput(\'motion_time\',\'dbMotionTime\')">保存</button></div>';
+  h += '<div style="font-size:12px;color:#94a3b8;margin:8px 0 2px">推送与自动回复</div><div class="plug-grid">'
+    + '<div class="plug-sw'+(d.vistpush?' on':'')+dis+'" onclick="dbSet(\'vistpush\','+(!d.vistpush)+')">访客推送<span class="pl">'+(d.vistpush?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.motionpush?' on':'')+dis+'" onclick="dbSet(\'motionpush\','+(!d.motionpush)+')">侦测推送<span class="pl">'+(d.motionpush?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.autoreply?' on':'')+dis+'" onclick="dbSet(\'autoreply\','+(!d.autoreply)+')">自动回复<span class="pl">'+(d.autoreply?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.fw_autoupgrade?' on':'')+dis+'" onclick="dbSet(\'fw_autoupgrade\','+(!d.fw_autoupgrade)+')">固件自动升级<span class="pl">'+(d.fw_autoupgrade?'开':'关')+'</span></div>'
+    + '</div>';
+  h += '<div class="spk-row"><span class="spk-lbl" style="min-width:72px">回复内容</span>'
+    + '<input class="spk-inp" id="dbReplyItem" value="'+senEsc(d.autoreply_item||'')+'" placeholder="如 1_URL"></div>';
+  h += '<div class="spk-row"><span class="spk-lbl" style="min-width:72px">生效星期</span>'
+    + '<input class="spk-inp" id="dbReplyWeek" value="'+senEsc(d.autoreply_week||'')+'" placeholder="1,2,3,4,5,6,7">'
+    + '<span class="spk-lbl" style="min-width:36px">时间</span>'
+    + '<input class="spk-inp" id="dbReplyTime" value="'+senEsc(d.autoreply_time||'')+'" placeholder="00:00-00:00">'
+    + '<button type="button" class="btn sm" onclick="dbSaveReply()">保存</button></div>';
+  h += '<div class="spk-row"><span class="spk-lbl" style="min-width:72px">勿扰时段</span>'
+    + '<input class="spk-inp" id="dbRingTime" value="'+senEsc(d.ringer_time||'')+'" placeholder="22:00-09:00">'
+    + '<button type="button" class="btn sm" onclick="dbSaveInput(\'ringer_time\',\'dbRingTime\')">保存</button></div>';
+  el.innerHTML = h;
+}
+function dbSet(name, val, quiet){
+  if (DB_BUSY) return Promise.resolve();
+  if (name === 'volume' && DB_VOL_T) clearTimeout(DB_VOL_T);
+  var run = function(){
+    DB_BUSY = true;
+    return apiFetch(API + '/xiaomi/doorbell/control', {method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({name:name, value:val})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'设置失败'); })
+      .catch(function(e){ if (!quiet) alert('设置失败：'+(e&&e.message||e)); })
+      .then(function(){ DB_BUSY = false; dbLoad(); });
+  };
+  if (name === 'volume') {
+    DB_VOL_T = setTimeout(run, 400);
+    return Promise.resolve();
+  }
+  return run();
+}
+function dbCycle(name, arr, labels){
+  if (!DB || DB_BUSY) return;
+  var cur = DB[name];
+  var next = DB_NEXT(arr, cur);
+  dbSet(name, next);
+}
+function dbSaveInput(name, id){
+  var el = document.getElementById(id);
+  if (!el) return;
+  var v = el.value.trim();
+  if (!v) { alert('请填写内容'); return; }
+  dbSet(name, v);
+}
+function dbSaveReply(){
+  var item = (document.getElementById('dbReplyItem')||{}).value || '';
+  var week = (document.getElementById('dbReplyWeek')||{}).value || '';
+  var time = (document.getElementById('dbReplyTime')||{}).value || '';
+  if (!item.trim() || !week.trim() || !time.trim()) { alert('请填写完整的回复内容/星期/时间'); return; }
+  if (DB_BUSY) return;
+  DB_BUSY = true;
+  var seq = [['autoreply_item', item.trim()], ['autoreply_week', week.trim()], ['autoreply_time', time.trim()]];
+  apiFetch(API + '/xiaomi/doorbell/control', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name:seq[0][0], value:seq[0][1]})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'保存失败'); return apiFetch(API + '/xiaomi/doorbell/control', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:seq[1][0], value:seq[1][1]})}); })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'保存失败'); return apiFetch(API + '/xiaomi/doorbell/control', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({name:seq[2][0], value:seq[2][1]})}); })
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'保存失败'); DB_BUSY = false; dbLoad(); })
+    .catch(function(e){ DB_BUSY = false; alert('保存失败：'+(e&&e.message||e)); dbLoad(); });
+}
 var SPK = null, SPK_BUSY = false, SPK_VOL_T = null;
 function spkLoad(){
   apiFetch(API + '/xiaomi/speaker?force=1').then(function(r){ return r.json(); }).then(function(d){
@@ -3583,12 +3699,12 @@ function plugToggle(did, siid, piid, on){
 }
 function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
-function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); }
+function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function') dbLoad(); }
 function senTick(){
   senStop();
   var v = document.getElementById('viewSen');
   if (!v || v.style.display === 'none') return;
-  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); }, 8000);
+  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function' && document.getElementById('dbPanel') && document.getElementById('dbPanel').offsetParent) dbLoad(); }, 8000);
 }
 function senLoad(){
   apiFetch(API + '/presence/stats?days=7').then(function(r){ return r.json(); }).then(function(d){

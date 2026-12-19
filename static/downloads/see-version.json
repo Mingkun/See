@@ -1,11 +1,11 @@
 {
-  "versionCode": 241,
-  "versionName": "3.130",
-  "md5": "c579de63ce28663edc4232380cc34a04",
-  "size": 2159910,
+  "versionCode": 242,
+  "versionName": "3.131",
+  "md5": "41da8786857fb6eda1a2a47319af14e2",
+  "size": 2162010,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.130.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.130.apk",
-  "note": "传感器页新增「小爱音箱」管理：音量/静音/麦克风静音、播放/暂停/切歌、播放文本(TTS)、执行指令、播放音乐/电台、唤醒",
-  "publishedAt": 1797688033
+  "apk": "https://5130599.best/see/downloads/see-android-v3.131.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.131.apk",
+  "note": "传感器页新增「智能门铃」管理：电池/工作状态/夜视/ECO/指示灯/音量，移动侦测开关/灵敏度/时段/报警间隔/强拆报警，访客与侦测推送、自动回复、勿扰时段、固件自动升级",
+  "publishedAt": 1797688610
 }
