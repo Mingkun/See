@@ -326,6 +326,7 @@ def stats(days: int = 7, now: int | None = None) -> dict:
         total_sec = total_cnt = 0
         buckets = [0] * days
         max_buckets = [0] * days
+        day_segs = [[] for _ in range(days)]
         for s, e in periods:
             dur = e - s
             total_sec += dur
@@ -341,16 +342,21 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                 i1 = min(days - 1, (e - 1 - frm) // 86400)
                 for i in range(i0, i1 + 1):
                     b0 = frm + i * 86400
-                    part = max(0, min(e, b0 + 86400) - max(s, b0))
+                    seg_s, seg_e = max(s, b0), min(e, b0 + 86400)
+                    part = max(0, seg_e - seg_s)
                     buckets[i] += part
                     if part > max_buckets[i]:
                         max_buckets[i] = part
+                    if part > 0:
+                        day_segs[i].append({"s": seg_s, "e": seg_e, "sec": part})
         day_list = []
         max_day_list = []
         for i in range(days):
             d = datetime.datetime.fromtimestamp(frm + i * 86400, TZ)
-            day_list.append({"d": d.strftime("%m-%d"), "sec": buckets[i]})
-            max_day_list.append({"d": d.strftime("%m-%d"), "sec": max_buckets[i]})
+            day_list.append({"d": d.strftime("%m-%d"), "sec": buckets[i],
+                             "segs": day_segs[i]})
+            max_day_list.append({"d": d.strftime("%m-%d"), "sec": max_buckets[i],
+                                 "segs": day_segs[i]})
         recent = [{"s": s, "e": e, "sec": e - s}
                   for s, e in reversed(periods[-8:])]
         # 今日全部分段（供休息页「全员休息 今日」点开查看：起止时间/时长/是否进行中）

@@ -685,16 +685,46 @@ function restDurShort(sec){ sec = Math.max(0, Math.round(sec||0));
   if (h >= 24) { var dd = Math.floor(h/24), hh = h%24; return dd+'天'+(hh?hh+'h':''); }
   if (h) return h+'h'+((m<10?'0':'')+m)+'m';
   return m+'m'; }
-function restBars(id, days){
+function restBars(id, days, clickKind){
   var el = document.getElementById(id); if (!el) return;
   var max = 0; (days||[]).forEach(function(d){ if (d.sec > max) max = d.sec; });
   var out = '';
   (days||[]).forEach(function(d){
     var pct = max > 0 ? Math.max(2, Math.round(d.sec/max*100)) : 2;
     var lbl = d.sec >= 3600 ? (d.sec/3600).toFixed(1)+'h' : (d.sec > 0 ? Math.round(d.sec/60)+'m' : '');
-    out += '<div class="rest-bar"><div class="rb"><i style="height:'+pct+'%'+(d.sec?'':';opacity:.22')+'"></i></div><b>'+lbl+'</b><span>'+d.d+'</span></div>';
+    var act = clickKind ? (' onclick="rDayDetail(\''+clickKind+'\',\''+d.d+'\')" style="cursor:pointer" title="点击查看明细"') : '';
+    out += '<div class="rest-bar"'+act+'><div class="rb"><i style="height:'+pct+'%'+(d.sec?'':';opacity:.22')+'"></i></div><b>'+lbl+'</b><span>'+d.d+'</span></div>';
   });
   el.innerHTML = out;
+}
+function rDayDetail(kind, day){
+  var kinds = window.REST_KINDS || {}; var k = kinds[kind] || {};
+  var days = k.days || []; var dd = null;
+  for (var i=0;i<days.length;i++){ if (days[i].d === day){ dd = days[i]; break; } }
+  var m = document.getElementById('restDetailMask'); if (!m) return;
+  m.style.display = 'flex';
+  var tt = document.getElementById('rdTitle'); if (tt) tt.textContent = (k.label || kind) + ' · ' + day + ' 明细';
+  var sm = document.getElementById('rdSummary');
+  var host = document.getElementById('rdDialogList');
+  if (!dd){ if (sm) sm.textContent = '没有这一天的数据'; if (host) host.textContent = ''; return; }
+  var segs = (dd.segs || []).slice().sort(function(a,b){ return a.s - b.s; });
+  var total = dd.sec || 0, longest = 0;
+  segs.forEach(function(sg){ if (sg.sec > longest) longest = sg.sec; });
+  if (sm) sm.textContent = '共 ' + segs.length + ' 段 · 累计 ' + restDur(total) + (longest ? ' · 最长连续 ' + restDur(longest) : '');
+  if (!host) return;
+  if (!segs.length){ host.innerHTML = '<div class="sub" style="font-size:12px;color:#667085">这一天没有记录</div>'; return; }
+  var h = '';
+  segs.forEach(function(sg){
+    var isMax = longest > 0 && sg.sec === longest;
+    var a = restHMShort(sg.s), b = restHMShort(sg.e);
+    var nowSec = Math.floor(Date.now()/1000);
+    var ongoing = sg.e >= nowSec - 30;
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #eef2f7'+(isMax?';background:#f0f7ff;margin:0 -6px;padding-left:6px;padding-right:6px;border-radius:6px':'')+'">'
+      + '<span>' + a + ' → ' + (ongoing ? '进行中 <span style="color:#0f7b6c;font-size:11px">· 已 ' + restDur(sg.sec) + '</span>' : b)
+      + (isMax ? ' <span style="color:#2563eb;font-size:11px;font-weight:600">最长</span>' : '') + '</span>'
+      + '<b style="font-variant-numeric:tabular-nums;white-space:nowrap">' + restDur(sg.sec) + '</b></div>';
+  });
+  host.innerHTML = h;
 }
 function restHMShort(ts){ if(!ts) return '–'; var d=new Date(ts*1000);
   function p(n){return (n<10?'0':'')+n;} return p(d.getHours())+':'+p(d.getMinutes()); }
@@ -887,7 +917,8 @@ function loadRest(){
     restBars('rIphBars', iph.days || []);
     restBars('rWinBars', win.days || []);
     restBars('rAllBars', all.days || []);
-    restBars('rAllMaxBars', all.max_days || []);
+    window.REST_KINDS = k;
+    restBars('rAllMaxBars', all.max_days || [], 'all');
     var rows = [];
     (iph.recent||[]).forEach(function(p){ rows.push({k:'iPhone', c:'#2563eb', s:p.s, e:p.e, sec:p.sec}); });
     (all.recent||[]).forEach(function(p){ rows.push({k:'全员', c:'#16a34a', s:p.s, e:p.e, sec:p.sec}); });
