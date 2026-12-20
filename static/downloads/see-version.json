@@ -1,11 +1,11 @@
 {
-  "versionCode": 244,
-  "versionName": "3.133",
-  "md5": "20c5089bb3bee79cb1b9f96ea46de413",
-  "size": 2162714,
+  "versionCode": 245,
+  "versionName": "3.134",
+  "md5": "d0e5deb8ed49c238a4596e13e741981a",
+  "size": 2162774,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.133.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.133.apk",
-  "note": "修复米家页小爱音箱/智能门铃输入框在自动刷新时被清空：编辑中输入框不再重绘并保留已输入内容",
-  "publishedAt": 1797689626
+  "apk": "https://5130599.best/see/downloads/see-android-v3.134.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.134.apk",
+  "note": "近7天休息时长新增「全员休息 · 每日最大连续」柱状图；修复跨午夜休息时长误计到前一天",
+  "publishedAt": 1797773902
 }

@@ -525,6 +525,8 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pbody">
       <div class="sec" style="margin-top:0">全员休息</div>
       <div class="rest-bars" id="rAllBars"></div>
+      <div class="sec">全员休息 · 每日最大连续</div>
+      <div class="rest-bars" id="rAllMaxBars"></div>
       <div class="sec">iPhone</div>
       <div class="rest-bars" id="rIphBars"></div>
       <div class="sec">Windows 11</div>
@@ -885,6 +887,7 @@ function loadRest(){
     restBars('rIphBars', iph.days || []);
     restBars('rWinBars', win.days || []);
     restBars('rAllBars', all.days || []);
+    restBars('rAllMaxBars', all.max_days || []);
     var rows = [];
     (iph.recent||[]).forEach(function(p){ rows.push({k:'iPhone', c:'#2563eb', s:p.s, e:p.e, sec:p.sec}); });
     (all.recent||[]).forEach(function(p){ rows.push({k:'全员', c:'#16a34a', s:p.s, e:p.e, sec:p.sec}); });

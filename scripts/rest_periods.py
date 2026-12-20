@@ -325,6 +325,7 @@ def stats(days: int = 7, now: int | None = None) -> dict:
         today_sec = today_cnt = today_longest = 0
         total_sec = total_cnt = 0
         buckets = [0] * days
+        max_buckets = [0] * days
         for s, e in periods:
             dur = e - s
             total_sec += dur
@@ -340,11 +341,16 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                 i1 = min(days - 1, (e - 1 - frm) // 86400)
                 for i in range(i0, i1 + 1):
                     b0 = frm + i * 86400
-                    buckets[i] += max(0, min(e, b0 + 86400) - max(s, b0))
+                    part = max(0, min(e, b0 + 86400) - max(s, b0))
+                    buckets[i] += part
+                    if part > max_buckets[i]:
+                        max_buckets[i] = part
         day_list = []
+        max_day_list = []
         for i in range(days):
             d = datetime.datetime.fromtimestamp(frm + i * 86400, TZ)
             day_list.append({"d": d.strftime("%m-%d"), "sec": buckets[i]})
+            max_day_list.append({"d": d.strftime("%m-%d"), "sec": max_buckets[i]})
         recent = [{"s": s, "e": e, "sec": e - s}
                   for s, e in reversed(periods[-8:])]
         # 今日全部分段（供休息页「全员休息 今日」点开查看：起止时间/时长/是否进行中）
@@ -359,7 +365,7 @@ def stats(days: int = 7, now: int | None = None) -> dict:
             "noTraffic": no_traffic,
             "today": {"sec": today_sec, "count": today_cnt, "longest": today_longest},
             "total": {"sec": total_sec, "count": total_cnt},
-            "days": day_list, "recent": recent,
+            "days": day_list, "max_days": max_day_list, "recent": recent,
             "today_segments": today_segments,
         }
     conn.close()
