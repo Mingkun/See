@@ -334,9 +334,13 @@ def stats(days: int = 7, now: int | None = None) -> dict:
                 today_sec += b - a
                 today_cnt += 1
                 today_longest = max(today_longest, b - a)
-            i = (s - frm) // 86400
-            if 0 <= i < days:
-                buckets[i] += max(0, min(e, frm + (i + 1) * 86400) - max(s, frm + i * 86400))
+            # 跨午夜的时段要按天拆分计入（只按开始日归桶会让次日少算）
+            if e > frm:
+                i0 = max(0, (max(s, frm) - frm) // 86400)
+                i1 = min(days - 1, (e - 1 - frm) // 86400)
+                for i in range(i0, i1 + 1):
+                    b0 = frm + i * 86400
+                    buckets[i] += max(0, min(e, b0 + 86400) - max(s, b0))
         day_list = []
         for i in range(days):
             d = datetime.datetime.fromtimestamp(frm + i * 86400, TZ)
