@@ -123,6 +123,31 @@ def _clip_days(segments, days, now):
     return today_seg, totals
 
 
+LAST24 = 86400
+BUCKETS24 = 1440
+
+
+def _last24(segments, now):
+    """最近 24 小时的区间与逐分钟占用（1440 个 '0'/'1'，第 0 格=窗口起点）。"""
+    start = (now - LAST24) // 60 * 60
+    end = start + BUCKETS24 * 60
+    segs = []
+    for s, e, og in segments:
+        cs, ce = max(s, start), min(e, end, now)
+        if ce - cs < MIN_SEG:
+            continue
+        segs.append({'start': int(cs), 'end': int(ce), 'sec': int(ce - cs),
+                     'ongoing': bool(og and e >= now - MERGE_GAP)})
+    buckets = bytearray(b'0' * BUCKETS24)
+    for x in segs:
+        a = max(0, (x['start'] - start) // 60)
+        b = min(BUCKETS24 - 1, max(0, (x['end'] - start - 1) // 60))
+        for i in range(a, b + 1):
+            buckets[i] = 49
+    return {'start': int(start), 'end': int(end), 'sec': sum(x['sec'] for x in segs),
+            'count': len(segs), 'segments': segs, 'buckets': buckets.decode()}
+
+
 def stats(days=7, now=None):
     now = int(now or time.time())
     days = max(1, min(int(days or 7), 30))
@@ -157,6 +182,7 @@ def stats(days=7, now=None):
                 'last_ts': last_ts,
                 'today': {'sec': sum(x['sec'] for x in today_seg), 'count': len(today_seg),
                           'segments': today_seg},
+                'last24': _last24(segs, now),
                 'days': totals,
             })
         # 房间聚合
@@ -180,6 +206,7 @@ def stats(days=7, now=None):
                 'since': since,
                 'today': {'sec': sum(x['sec'] for x in today_seg), 'count': len(today_seg),
                           'segments': today_seg},
+                'last24': _last24(segs, now),
                 'days': totals,
             })
         out_rooms.sort(key=lambda r: (r['room'] == '未分配', r['room']))

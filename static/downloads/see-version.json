@@ -1,11 +1,11 @@
 {
-  "versionCode": 247,
-  "versionName": "3.136",
-  "md5": "e56910b92b098c1114f1c8aeac9b3615",
-  "size": 2164394,
+  "versionCode": 248,
+  "versionName": "3.137",
+  "md5": "f9ceaedfa00a3fb56541dd2129ab6b65",
+  "size": 2165306,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.136.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.136.apk",
-  "note": "米家页新增「人在传感器 Pro」面板（有人/无人、光照、人数、雷达/指示灯/响应速度），并修复人在传感器 Pro 发现与采样",
-  "publishedAt": 1797858490
+  "apk": "https://5130599.best/see/downloads/see-android-v3.137.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.137.apk",
+  "note": "米家页「房间有人」新增最近24小时柱状图（每分钟一格，绿=有人/灰=无人）与24小时在房时段起止/时长列表",
+  "publishedAt": 1797867605
 }
