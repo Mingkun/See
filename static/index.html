@@ -477,6 +477,11 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pt"><span>🚪 智能门铃</span><span class="sub" id="dbSub">加载中…</span></div>
     <div id="dbBody"><div class="hint">加载中…</div></div>
   </div>
+  <div class="panel" id="psPanel">
+    <div class="pt"><span>🕵 人在传感器 Pro</span><span class="sub" id="psSub">加载中…</span></div>
+    <div id="psBody"><div class="hint">加载中…</div></div>
+    <div class="hint">米家云读取：有人/无人、光照、人数；可切换雷达与指示灯、调整响应速度</div>
+  </div>
   <div class="panel" id="senDetailPanel" style="display:none">
     <div class="pt"><span id="senDetailTitle">–</span><button type="button" class="btn sm" onclick="senCloseDetail()">关闭</button></div>
     <div id="senDetailBody"></div>
@@ -3763,14 +3768,64 @@ function plugToggle(did, siid, piid, on){
     .then(function(){ PLUG_BUSY[key] = 0; plugLoad(); })
     .catch(function(e){ PLUG_BUSY[key] = 0; plugRender(); alert('切换失败：'+(e && e.message || e)); plugLoad(); });
 }
+var PS = null, PS_BUSY = false;
+var PS_SPEED = ['急速','标准','稳健'];
+var PS_INSTALL = ['水平安装','左45度','右45度','吸顶安装'];
+function psLoad(){
+  apiFetch(API + '/xiaomi/presence?force=1').then(function(r){ return r.json(); }).then(function(d){
+    if (!d.ok) throw new Error(d.error || '加载失败');
+    PS = d; psRender();
+  }).catch(function(e){
+    var el = document.getElementById('psBody');
+    if (el) el.innerHTML = '<div class="hint">传感器加载失败：'+senEsc(e && e.message || e)+'</div>';
+    var sb = document.getElementById('psSub'); if (sb) sb.textContent='加载失败';
+  });
+}
+function psRender(){
+  var el = document.getElementById('psBody'), sb = document.getElementById('psSub');
+  if (!el) return;
+  if (uiEditing('psBody')) return;
+  var d = PS;
+  if (!d || !d.device){ el.innerHTML = '<div class="hint">未发现人在传感器 Pro（型号 xiaomi.sensor_occupy.p1）</div>'; if (sb) sb.textContent='0 个'; return; }
+  if (sb) sb.textContent = d.device.name + ' · ' + (d.device.online ? '在线' : '离线');
+  var dis = PS_BUSY ? ' busy' : '';
+  var occ = d.occupancy ? 1 : 0;
+  var h = '<div class="spk-row" style="flex-wrap:wrap;gap:10px;font-size:12px;color:#475569">'
+    + '<span style="font-size:18px;font-weight:700;color:'+(occ?'#FF6900':'#1f2937')+'">'+(occ?'有人':'无人')+'</span>'
+    + '<span>· 光照 <b>'+(d.illumination==null?'–':Math.round(d.illumination))+'</b> lux</span>'
+    + '<span>· 人数 <b>'+(d.people==null?'–':d.people)+'</b></span>'
+    + (d.installation!=null ? '<span>· 安装 <b>'+ (PS_INSTALL[d.installation]||d.installation) +'</b></span>' : '')
+    + '</div>';
+  h += '<div class="plug-grid">'
+    + '<div class="plug-sw'+(d.radar?' on':'')+dis+'" onclick="psSet(\'radar\','+(d.radar?'false':'true')+')">雷达<span class="pl">'+(d.radar?'开启中':'已关闭')+'</span></div>'
+    + '<div class="plug-sw'+(d.indicator?' on':'')+dis+'" onclick="psSet(\'indicator\','+(d.indicator?'false':'true')+')">指示灯<span class="pl">'+(d.indicator?'开':'关')+'</span></div>'
+    + '<div class="plug-sw'+(d.response_speed==null?'':' on')+dis+'" onclick="psCycleSpeed()">响应速度<span class="pl">'+(PS_SPEED[d.response_speed]||'–')+'</span></div>'
+    + '</div>';
+  el.innerHTML = h;
+}
+function psSet(name, val){
+  if (PS_BUSY) return;
+  PS_BUSY = true; psRender();
+  apiFetch(API + '/xiaomi/presence/control', {method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name:name, value:val})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) throw new Error((d&&d.error)||'设置失败'); PS_BUSY=false; psLoad(); })
+    .catch(function(e){ PS_BUSY=false; alert('设置失败：'+(e&&e.message||e)); psLoad(); });
+}
+function psCycleSpeed(){
+  if (!PS || PS_BUSY) return;
+  var cur = PS.response_speed;
+  var nxt = [0,1,2][([0,1,2].indexOf(cur)+1)%3];
+  psSet('response_speed', nxt);
+}
 function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
-function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function') dbLoad(); }
+function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function') dbLoad(); if (typeof psLoad==='function') psLoad(); }
 function senTick(){
   senStop();
   var v = document.getElementById('viewSen');
   if (!v || v.style.display === 'none') return;
-  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function' && document.getElementById('dbPanel') && document.getElementById('dbPanel').offsetParent) dbLoad(); }, 8000);
+  SEN_T = setTimeout(function(){ senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function' && document.getElementById('dbPanel') && document.getElementById('dbPanel').offsetParent) dbLoad(); if (typeof psLoad==='function' && document.getElementById('psPanel') && document.getElementById('psPanel').offsetParent) psLoad(); }, 8000);
 }
 function senLoad(){
   apiFetch(API + '/presence/stats?days=7').then(function(r){ return r.json(); }).then(function(d){

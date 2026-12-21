@@ -1,11 +1,11 @@
 {
-  "versionCode": 246,
-  "versionName": "3.135",
-  "md5": "0745f76b4856aed215fc1f4d2ea6c14d",
-  "size": 2163490,
+  "versionCode": 247,
+  "versionName": "3.136",
+  "md5": "e56910b92b098c1114f1c8aeac9b3615",
+  "size": 2164394,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.135.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.135.apk",
-  "note": "「全员休息 · 每日最大连续」柱状图支持点击查看当天各段起止时间明细（最长一段高亮）",
-  "publishedAt": 1797775652
+  "apk": "https://5130599.best/see/downloads/see-android-v3.136.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.136.apk",
+  "note": "米家页新增「人在传感器 Pro」面板（有人/无人、光照、人数、雷达/指示灯/响应速度），并修复人在传感器 Pro 发现与采样",
+  "publishedAt": 1797858490
 }

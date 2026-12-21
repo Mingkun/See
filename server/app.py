@@ -1841,6 +1841,39 @@ def api_xiaomi_doorbell_control():
         return jsonify(ok=False, error=str(exc)[:200]), 500
 
 
+@app.route('/api/xiaomi/presence', methods=['OPTIONS', 'GET'])
+def api_xiaomi_presence():
+    """人在传感器 Pro 状态：有人/无人、光照、人数、雷达/指示灯等。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_presence
+        return jsonify(xiaomi_presence.status(force=request.args.get('force') == '1'))
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
+@app.route('/api/xiaomi/presence/control', methods=['OPTIONS', 'POST'])
+def api_xiaomi_presence_control():
+    """设置人在传感器 Pro 属性（雷达开关/指示灯/跨区域响应速度）。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(force=True, silent=True) or {}
+    name = str(data.get('name') or '')
+    try:
+        import xiaomi_presence
+        xiaomi_presence.set_prop(name, data.get('value'))
+        return jsonify(ok=True)
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
 @app.route('/api/xiaomi/speaker', methods=['OPTIONS', 'GET'])
 def api_xiaomi_speaker():
     """小爱音箱状态（音量/静音/麦克风/播放状态）。"""

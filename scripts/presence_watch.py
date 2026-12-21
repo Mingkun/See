@@ -142,6 +142,17 @@ def find_occupancy_props(schema):
     return out
 
 
+UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+
+def fetch_spec_by_model(model):
+    """按设备型号从 home.miot-spec.com 取 MIoT 规范（设备没有 urn 时用）。"""
+    resp = requests.get("https://home.miot-spec.com/api/spec/" + model,
+                        headers={"User-Agent": UA}, timeout=20)
+    resp.raise_for_status()
+    return resp.json()
+
+
 def discover_sensors(m, devices, cache):
     """返回 {did: {"siid":..,"piid":..,"name":..,"model":..}}。"""
     manual = {}
@@ -166,23 +177,29 @@ def discover_sensors(m, devices, cache):
             result[did] = {"siid": int(manual[model]["siid"]), "piid": int(manual[model]["piid"]),
                            "name": name, "model": model}
             continue
-        # 初筛：名字/型号像人在传感器，或有 urn 的蓝牙子设备都试（结果按 urn 缓存）
-        looks = any(x in (name + model).lower() for x in ("人在", "presence", "occupancy", "人体"))
-        if not urn:
+        # 初筛：名字/型号像人在传感器，或有 urn 的蓝牙子设备都试（结果按 urn/型号 缓存）
+        looks = any(x in (name + model).lower() for x in ("人在", "presence", "occupancy", "occupy", "人体"))
+        cache_key = urn or ("model:" + model)
+        if not urn and not model:
             continue
-        if urn not in cache:
+        if not urn and not looks and cache_key not in cache:
+            continue
+        if cache_key not in cache:
             try:
-                schema = MiotSpec.get_spec_for_urn(urn)
+                if urn:
+                    schema = MiotSpec.get_spec_for_urn(urn)
+                else:
+                    schema = fetch_spec_by_model(model)
                 props = find_occupancy_props(schema)
-                cache[urn] = props
+                cache[cache_key] = props
                 dirty = True
             except Exception as exc:  # noqa: BLE001
-                cache[urn] = []
+                cache[cache_key] = []
                 dirty = True
-                log(f"取 spec 失败 {name} {urn}: {exc}")
+                log(f"取 spec 失败 {name} {urn or model}: {exc}")
                 if not looks:
                     continue
-        props = cache.get(urn) or []
+        props = cache.get(cache_key) or []
         if props:
             siid, piid = props[0]
             result[did] = {"siid": siid, "piid": piid, "name": name, "model": model}
@@ -208,6 +225,8 @@ def poll_once(m, sensors, country, conn):
         return 0
     payload = {"params": params, "datatype": 1}
     resp = m.request(api_url(m, country), {"data": json.dumps(payload)})
+    if isinstance(resp, bytes):
+        resp = resp.decode("utf-8", "replace")
     data = json.loads(resp) if isinstance(resp, str) else resp
     ts = int(time.time())
     rows = []
