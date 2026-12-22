@@ -192,11 +192,15 @@ def stats(days=7, now=None):
             for a, b, og in segs:
                 if og:
                     since = a
+            # 当前状态起点：有人=本段开始；无人=上一段有人结束（无记录则 0）
+            state_since = since if present else (int(segs[-1][1]) if segs else 0)
+            if not present and state_since > now:
+                state_since = now
             today_seg, totals = _clip_days(segs, days, now)
             out_sensors.append({
                 'sid': sid, 'name': s['name'] or sid, 'room': s['room'] or '',
                 'model': s['model'] or '', 'present': present, 'since': since,
-                'last_ts': last_ts,
+                'state_since': state_since, 'last_ts': last_ts,
                 'today': {'sec': sum(x['sec'] for x in today_seg), 'count': len(today_seg),
                           'segments': today_seg},
                 'last24': _last24(segs, now),
@@ -218,9 +222,12 @@ def stats(days=7, now=None):
             for a, b, og in segs:
                 if og:
                     since = a
+            state_since = since if occupied else (int(segs[-1][1]) if segs else 0)
+            if not occupied and state_since > now:
+                state_since = now
             out_rooms.append({
                 'room': rn, 'sensors': g['sensors'], 'occupied': bool(occupied),
-                'since': since,
+                'since': since, 'state_since': state_since,
                 'today': {'sec': sum(x['sec'] for x in today_seg), 'count': len(today_seg),
                           'segments': today_seg},
                 'last24': _last24(segs, now),

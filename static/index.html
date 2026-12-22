@@ -3482,6 +3482,12 @@ var SEN = null; var SEN_T = null; var SEN_DETAIL = '';
 function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
   function p(n){ return (n<10?'0':'')+n; }
   return p(d.getHours())+':'+p(d.getMinutes()); }
+function senSinceHM(ts, now){ if(!ts) return '–';
+  var d = new Date(ts*1000), ref = new Date((now||ts)*1000);
+  if (d.toDateString() !== ref.toDateString()) {
+    return (d.getMonth()+1)+'-'+d.getDate()+' '+senHM(ts);
+  }
+  return senHM(ts); }
 function senDur(sec){ sec = Math.max(0, Math.round(sec||0)); var m = Math.floor(sec/60), h = Math.floor(m/60);
   if (h) return h+' 小时 '+(m%60)+' 分钟'; return m ? (m+' 分钟') : (sec+' 秒'); }
 var DB = null, DB_BUSY = false, DB_VOL_T = null;
@@ -3896,7 +3902,10 @@ function senRender(){
   } else {
     g.innerHTML = rooms.map(function(r, i){
       var cls = 'sen-cell' + (r.occupied ? ' on' : '');
-      var st = r.occupied ? '有人' + (r.since ? ' · 自 '+senHM(r.since) : '') : '无人';
+      var stSince = r.state_since || r.since || 0;
+      var st = (r.occupied ? '有人' : '无人')
+        + (stSince ? ' · 从 '+senSinceHM(stSince, d.now)+' 开始' : '')
+        + (stSince ? ' · 持续 '+senDur(Math.max(0, d.now - stSince)) : '');
       return '<div class="'+cls+'" onclick="senRoomDetailIdx('+i+')">'
         + '<div><div class="sr">'+senEsc(r.room)+'</div><div class="stt">'+st+'</div></div>'
         + '<div class="ss">近24h有人 '+senDur((r.last24||{}).sec)+' · 今日有人 '+senDur((r.today||{}).sec)+'</div>'
