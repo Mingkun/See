@@ -43,6 +43,7 @@ START_ONLINE = 5      # 其中需「在线低位」的分钟数（防采集器�
 END_BUSY = 3          # 休息结束：窗口内繁忙分钟数（滤掉 1-2 分钟的孤立抖动）
 LOOKBACK = 12 * 3600  # 启动时间回溯上限
 AWAY_MIN = 15         # 便携设备不在休息且连续无采样 >=15 分钟 → 记「离开」段（用户 2026-12-06 定）
+IDLE_BACKTRACK = 3600  # 当前离线/在线无流量时，回看多久以内「已满足启动条件」的静默窗口（2026-12-22）
 TZ = datetime.timezone(datetime.timedelta(hours=8))
 UGDEVS_FILE = ROOT + "/data/gw-config.json"   # 时间线选中设备（其他设备忙闲从这里取）
 GW_NAMES_FILE = ROOT + "/data/gw-names.json"  # 设备显示名覆盖
@@ -211,6 +212,34 @@ def _idle_state(conn, dks: set, now: int) -> bool:
     return False
 
 
+def _idle_quiet_end(rows: dict, busy: set, end_m: int, now: int) -> int:
+    """设备当前离线/在线无流量时，往前找最近一个已满足休息启动的窗口。
+
+    2026-12-22 用户问「iPhone 16 Pro 21:25 后的流量能否纳入休息」：
+    使用结束后先有 ≥START_ONLINE 分钟「在线低位且有流量」（心跳级小流量），
+    之后才断线；检查任务恰好落在断线后就永远错过启动窗口。
+    这里回看 IDLE_BACKTRACK 内最后一个满足「连续 START_MIN 分钟无繁忙 +
+    ≥START_ONLINE 分钟在线低位且有流量（peak>0，排除在线无流量的零流量分钟）」
+    且其后无繁忙的窗口，返回窗口最后一分钟；找不到返回 0。
+    刚用完直接进入在线无流量/离线（无在线低位分钟，如 12-19 17:40）仍不启动。
+    """
+    last_busy = max((m for m in busy if m >= end_m - IDLE_BACKTRACK), default=0)
+    ce = end_m
+    while ce >= end_m - IDLE_BACKTRACK and ce > last_busy:
+        if ce in busy:
+            break
+        low = 0
+        for i in range(START_MIN):
+            m = ce - 60 * i
+            v = rows.get(m)
+            if v and v[1] and v[0] > 0:
+                low += 1
+        if low >= START_ONLINE:
+            return ce
+        ce -= 60
+    return 0
+
+
 def _device_groups(conn, now: int, exclude: set):
     """时间线选中列表展开为 [(显示名, devkey 集合)]（按名字聚合抗换 IP；排除监控目标）。"""
     try:
@@ -257,7 +286,8 @@ def _busy_clusters(busy_ms, lo: int, min_len: int = END_BUSY):
 
 
 def all_rest_events(conn, now: int, target_name: str, target_keys: set,
-                    all_resting: bool, all_since: int, target_resting: bool = True):
+                    all_resting: bool, all_since: int, target_resting: bool = True,
+                    target_since: int = 0):
     """全员休息状态机：全部空闲→启动（回溯最后繁忙簇）；任一设备出现繁忙簇→结束。
 
     返回 (事件文本, all_resting, all_since, info)；info=("start"/"end", start, end) 供台账记录。
@@ -293,6 +323,13 @@ def all_rest_events(conn, now: int, target_name: str, target_keys: set,
         last_busy = 0
         last_dev = ""
         for nm, keys in groups:
+            if target_resting and target_since and nm == str(target_name):
+                # 监控目标（iPhone）已判休息：全员休息起点直接用它的休息起点，
+                # 避免两处口径（本设备 since 与 _last_traffic_minute）不一致
+                if int(target_since) > last_busy:
+                    last_busy = int(target_since)
+                    last_dev = nm
+                continue
             bm = _busy_minutes(conn, nm, keys, now - LOOKBACK, now)
             cs = _busy_clusters(bm, now - LOOKBACK)
             # 有簇按簇尾回溯；没有簇（全是孤立抖动）回退到最后一个繁忙分钟
@@ -411,14 +448,20 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
     if not resting:
         # —— 休息启动：最近 START_MIN 个完整分钟无一分钟在用，且足够多分钟在线低位/夜间离线 ——
         window = [end_m - 60 * i for i in range(START_MIN)]
-        if not any(m in busy for m in window) and sum(1 for m in window if qualify(m)) >= START_ONLINE:
-            # 用户 2026-12-19 定：进入「在线无流量」或「离线」状态时，前面几分钟是休息才继续判休息；
-            # 前面不是休息（如刚在用→零流量/离线）不启动新休息。
-            if _idle_state(conn, dks, now):
-                return resting, since, away, away_since, [], devkey, ""
+        cand = 0
+        if (not any(m in busy for m in window)
+                and sum(1 for m in window if qualify(m)) >= START_ONLINE):
+            if not _idle_state(conn, dks, now):
+                cand = end_m
+        if not cand and _idle_state(conn, dks, now):
+            # 2026-12-19 定：进入「在线无流量」或「离线」时，前面已是休息才继续；
+            # 2026-12-22 补充：若断线前已有一段时间「在线低位有小流量」（使用早已结束、
+            # 只是检查时已离线），回看补启动；刚用完→零流量/离线仍不启动。
+            cand = _idle_quiet_end(rows, busy, end_m, now)
+        if cand:
             start = None
             _th, _burst = _dev_policy(name)
-            for m in range(end_m, end_m - LOOKBACK, -60):
+            for m in range(cand, cand - LOOKBACK, -60):
                 if m in busy:
                     start = m + 60
                     break
@@ -430,9 +473,11 @@ def _device_eval(conn, now, name: str, dks: set, resting: bool, since: int,
                         start = m + 60
                         break
             if start is None:
-                start = end_m - 60 * (START_MIN - 1)
+                start = cand - 60 * (START_MIN - 1)
             resting, since = True, start
             trans.append((kind, start, 0))
+            if away:                       # 已判休息，不再单记「离开」
+                away, away_since = False, 0
     else:
         # —— 休息结束：自休息开始以来出现 >=END_BUSY 个在用分钟的簇 ——
         lo = max(since or now - 600, now - LOOKBACK)
@@ -535,7 +580,7 @@ def evaluate(conn, now: int, st: dict, devkey: str | None = None):
     arev, all_resting, all_since, ainfo = all_rest_events(
         conn, now, name, dks,
         bool(st.get("all_resting")), int(st.get("all_since") or 0),
-        target_resting=resting)
+        target_resting=resting, target_since=since if resting else 0)
     last_dev = str(st.get("all_last_dev") or "")
     if ainfo:
         trans.append(("all", ainfo[1], ainfo[2]))
