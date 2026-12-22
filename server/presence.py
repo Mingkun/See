@@ -6,15 +6,28 @@
 - presence_sensors(sid, name, room, model, updated)：传感器与房间配置
 """
 import datetime
+import json
 import os
 import sqlite3
 import time
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'see.db')
 TZ = datetime.timezone(datetime.timedelta(hours=8))
-MERGE_GAP = 120      # 两个「有人」采样间隔 <=120s 视为同一段（滤掉短时抖动）
+MERGE_GAP = 60       # 无人持续 <60s 视为仍有人（可被 data/presence-policy.json 的 absent_debounce_sec 覆盖）
 SAMPLE_STEP = 12     # 段尾默认延长（采样周期约 8s）
 MIN_SEG = 8          # 小于 8 秒的抖动不算一段
+POLICY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'presence-policy.json')
+
+
+def debounce_sec():
+    """无人去抖阈值：连续无人超过它才真正记「无人」，默认 60 秒；每次读取，改策略文件即生效。"""
+    try:
+        with open(POLICY_FILE, encoding='utf-8') as f:
+            d = json.load(f)
+        v = int(d.get('absent_debounce_sec', MERGE_GAP))
+        return max(0, min(v, 600))
+    except Exception:  # noqa: BLE001
+        return MERGE_GAP
 
 
 def connect():
@@ -166,6 +179,8 @@ def _last24(segments, now):
 
 
 def stats(days=7, now=None):
+    global MERGE_GAP
+    MERGE_GAP = debounce_sec()
     now = int(now or time.time())
     days = max(1, min(int(days or 7), 30))
     conn = connect()
@@ -187,7 +202,7 @@ def stats(days=7, now=None):
             segs = _on_segments(on_ts, now)
             seg_by_sid[sid] = segs
             last_ts = arr[-1][0] if arr else 0
-            present = bool(arr and arr[-1][1] and now - last_ts <= MERGE_GAP)
+            present = bool(segs and segs[-1][2])
             since = 0
             for a, b, og in segs:
                 if og:
