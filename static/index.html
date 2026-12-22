@@ -3879,7 +3879,7 @@ function senRender(){
       var st = r.occupied ? '有人' + (r.since ? ' · 自 '+senHM(r.since) : '') : '无人';
       return '<div class="'+cls+'" onclick="senRoomDetailIdx('+i+')">'
         + '<div><div class="sr">'+senEsc(r.room)+'</div><div class="stt">'+st+'</div></div>'
-        + '<div class="ss">近24h '+senDur((r.last24||{}).sec)+' · 今日 '+senDur((r.today||{}).sec)+'</div>'
+        + '<div class="ss">近24h有人 '+senDur((r.last24||{}).sec)+' · 今日有人 '+senDur((r.today||{}).sec)+'</div>'
         + '<canvas class="sen24" id="sen24r_'+i+'"></canvas></div>';
     }).join('');
     rooms.forEach(function(r, i){

@@ -1,11 +1,11 @@
 {
-  "versionCode": 249,
-  "versionName": "3.138",
-  "md5": "f538d5c22328fa38c409b687aeb1c8ef",
+  "versionCode": 250,
+  "versionName": "3.139",
+  "md5": "69e08c4db5675ada3929bd4f9efa5f9a",
   "size": 2165314,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.138.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.138.apk",
-  "note": "房间有人详情补充最近24小时「无人」时段（起止/时长），合并重复的今日有人列表",
-  "publishedAt": 1797900574
+  "apk": "https://5130599.best/see/downloads/see-android-v3.139.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.139.apk",
+  "note": "房间卡片时长标注改为「近24h有人 / 今日有人」，避免误解",
+  "publishedAt": 1797926337
 }
