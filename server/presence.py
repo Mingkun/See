@@ -144,8 +144,25 @@ def _last24(segments, now):
         b = min(BUCKETS24 - 1, max(0, (x['end'] - start - 1) // 60))
         for i in range(a, b + 1):
             buckets[i] = 49
+    # 补集：窗口内的「无人」时间段
+    idle = []
+    cur = start
+    for x in segs:
+        if x['start'] > cur:
+            idle.append((cur, x['start']))
+        cur = max(cur, x['end'])
+    if cur < now:
+        idle.append((cur, now))
+    idle_segs = []
+    for a, b in idle:
+        if b - a < MIN_SEG:
+            continue
+        idle_segs.append({'start': int(a), 'end': int(b), 'sec': int(b - a),
+                          'ongoing': bool(b >= now and not (segs and segs[-1]['ongoing']))})
     return {'start': int(start), 'end': int(end), 'sec': sum(x['sec'] for x in segs),
-            'count': len(segs), 'segments': segs, 'buckets': buckets.decode()}
+            'count': len(segs), 'segments': segs,
+            'idle': idle_segs, 'idle_sec': sum(x['sec'] for x in idle_segs),
+            'buckets': buckets.decode()}
 
 
 def stats(days=7, now=None):

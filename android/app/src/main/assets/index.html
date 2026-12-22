@@ -3924,24 +3924,26 @@ function senRoomDetail(room, silent){
   document.getElementById('senDetailTitle').textContent = room + ' · ' + (r.occupied ? '有人' : '无人');
   var l24 = r.last24 || {};
   var l24segs = l24.segments || [];
+  var idleSegs = l24.idle || [];
   var h = '<div class="sub" style="font-size:12px;margin:8px 0 4px">最近 24 小时 · 有人 '+senDur(l24.sec)
-    + ' · '+(l24.count||0)+' 段'+(l24.start ? ' · '+senHM(l24.start)+' 起' : '')+'</div>'
+    + '（'+(l24.count||0)+' 段）· 无人 '+senDur(l24.idle_sec)+'（'+idleSegs.length+' 段）'
+    + (l24.start ? ' · '+senHM(l24.start)+' 起' : '')+'</div>'
     + '<canvas class="sen24big" id="sen24Big"></canvas>'
     + '<div class="sen24ax" id="sen24Ax"></div>'
     + '<div class="hint" style="font-size:11px;margin:4px 0 6px">每分钟一格：绿色=有人，灰色=没人</div>';
+  h += '<div class="sub" style="font-size:12px;margin:10px 0 4px">🟢 有人 '+senDur(l24.sec)+' · '+(l24.count||0)+' 段</div>';
   if (!l24segs.length) h += '<div class="hint">最近 24 小时没有在房记录</div>';
   l24segs.slice().reverse().forEach(function(x){
     h += '<div class="sen-seg"><span class="dot" style="background:#22c55e"></span><span>'+senHM(x.start)+' – '
       + (x.ongoing ? '现在' : senHM(x.end))+'</span>'
       + '<span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
   });
-  var segs = (r.today || {}).segments || [];
-  h += '<div class="sub" style="font-size:12px;margin:12px 0 6px">今日在房 '+senDur((r.today||{}).sec)
-    + ' · '+(r.today||{}).count+' 段'+(r.since ? ' · 当前自 '+senHM(r.since)+' 起' : '')+'</div>';
-  if (!segs.length) h += '<div class="hint">今天还没有在房记录</div>';
-  segs.slice().reverse().forEach(function(x){
-    h += '<div class="sen-seg"><span class="dot"></span><span>'+senHM(x.start)+' – '+(x.ongoing ? '现在' : senHM(x.end))
-      + '</span><span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
+  h += '<div class="sub" style="font-size:12px;margin:12px 0 4px">⚪ 无人 '+senDur(l24.idle_sec)+' · '+idleSegs.length+' 段</div>';
+  if (!idleSegs.length) h += '<div class="hint">最近 24 小时没有无人记录</div>';
+  idleSegs.slice().reverse().forEach(function(x){
+    h += '<div class="sen-seg"><span class="dot" style="background:#94a3b8"></span><span>'+senHM(x.start)+' – '
+      + (x.ongoing ? '现在' : senHM(x.end))+'</span>'
+      + '<span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
   });
   var days = r.days || [];
   if (days.length > 1){

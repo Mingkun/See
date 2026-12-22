@@ -1,11 +1,11 @@
 {
-  "versionCode": 248,
-  "versionName": "3.137",
-  "md5": "f9ceaedfa00a3fb56541dd2129ab6b65",
-  "size": 2165306,
+  "versionCode": 249,
+  "versionName": "3.138",
+  "md5": "f538d5c22328fa38c409b687aeb1c8ef",
+  "size": 2165314,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.137.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.137.apk",
-  "note": "米家页「房间有人」新增最近24小时柱状图（每分钟一格，绿=有人/灰=无人）与24小时在房时段起止/时长列表",
-  "publishedAt": 1797867605
+  "apk": "https://5130599.best/see/downloads/see-android-v3.138.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.138.apk",
+  "note": "房间有人详情补充最近24小时「无人」时段（起止/时长），合并重复的今日有人列表",
+  "publishedAt": 1797900574
 }
