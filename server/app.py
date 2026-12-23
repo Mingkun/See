@@ -1067,29 +1067,67 @@ def api_gw_stats():
                    series=store.gw_stats_series(now - secs, now))
 
 
-@app.route('/api/gw/battery', methods=['OPTIONS', 'POST'])
-def api_gw_battery():
-    """App 上报自身电量"""
+def _battery_token():
+    """快捷指令上报令牌：首次读取自动生成，存 data/battery-token.txt（600）。"""
+    from pathlib import Path as _P
+    p = _P(__file__).resolve().parent.parent / 'data' / 'battery-token.txt'
+    try:
+        t = p.read_text(encoding='utf-8').strip()
+        if t:
+            return t
+    except Exception:
+        pass
+    import secrets as _secrets
+    t = _secrets.token_hex(12)
+    try:
+        p.write_text(t, encoding='utf-8')
+        p.chmod(0o600)
+    except Exception:
+        pass
+    return t
+
+
+@app.route('/api/battery-token', methods=['OPTIONS', 'GET'])
+def api_battery_token():
+    """查看快捷指令上报令牌（需登录会话或机器密钥）。"""
     if request.method == 'OPTIONS':
-        return _opt('POST, OPTIONS')
+        return _opt('GET, OPTIONS')
     if _auth_kind() is None:
         return _deny()
+    return jsonify(ok=True, token=_battery_token())
+
+
+@app.route('/api/gw/battery', methods=['OPTIONS', 'POST'])
+def api_gw_battery():
+    """App 上报自身电量；iPhone/iPad 快捷指令可按设备名上报（token 鉴权，无局域网 IP）。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
     try:
         import json as _json
         from pathlib import Path as _P
         data = request.get_json(silent=True) or {}
+        tok = str(data.get('token') or request.headers.get('X-Report-Token') or '').strip()
+        if _auth_kind() is None and (not tok or tok != _battery_token()):
+            return _deny()
         ip = str(data.get('ip', '')).strip()
+        name = str(data.get('name', '')).strip()[:40]
         battery = int(data.get('battery', -1))
-        charging = bool(data.get('charging', False))
-        if not ip or battery < 0 or battery > 100:
+        if not ip and not name:
+            return jsonify(ok=False, error='缺少 ip 或 name'), 400
+        if battery < 0 or battery > 100:
             return jsonify(ok=False, error='参数错误'), 400
+        key = ip if ip else 'name:' + name
         bp = _P(__file__).resolve().parent.parent / 'data' / 'battery.json'
         store = {}
         try:
             store = _json.loads(bp.read_text(encoding='utf-8'))
         except Exception:
             pass
-        store[ip] = {'battery': battery, 'charging': charging, 'ts': int(time.time()), 'name': str(data.get('name', ''))}
+        prev = store.get(key) or {}
+        # charging 未随报（定时上报）时保留上次值，避免冲掉充电状态
+        charging = bool(data['charging']) if 'charging' in data else bool(prev.get('charging', False))
+        store[key] = {'battery': battery, 'charging': charging, 'ts': int(time.time()),
+                      'name': name or str(prev.get('name', ''))}
         bp.write_text(_json.dumps(store, ensure_ascii=False), encoding='utf-8')
         return jsonify(ok=True)
     except Exception as e:
@@ -1140,7 +1178,23 @@ def api_gw_devices():
         now = int(time.time())
         for d in devs:
             b = bat.get(d.get('ip', ''))
-            if b and now - b.get('ts', 0) < 1800:
+            if b and now - b.get('ts', 0) >= 1800:
+                b = None
+            if not b:
+                # 快捷指令按设备名上报（键 name:xxx）：先精确同名，再前缀匹配；2 小时内有效
+                nm = str(d.get('name') or '').strip()
+                cand = None
+                for k2, v2 in bat.items() if nm else ():
+                    if not str(k2).startswith('name:') or now - v2.get('ts', 0) >= 7200:
+                        continue
+                    n2 = str(v2.get('name') or '')
+                    if n2 and n2 == nm:
+                        cand = v2
+                        break
+                    if not cand and n2 and (nm.startswith(n2) or n2.startswith(nm)):
+                        cand = v2
+                b = cand
+            if b:
                 d['battery'] = b.get('battery', -1)
                 d['charging'] = b.get('charging', False)
     except Exception:

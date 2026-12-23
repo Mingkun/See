@@ -556,6 +556,12 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="sub" id="sysVer">–</div>
     <button id="updBtn" onclick="checkUpdate()" class="btn mt-2">🔄 检查更新</button>
     <div id="updOut" class="sub mt-2"></div>
+    <div class="sec">快捷指令上报（iPhone / iPad 电量）</div>
+    <div class="row mt-1">
+      <input id="iosTok" class="inp w110" readonly placeholder="读取中…">
+      <button type="button" class="btn" onclick="iosTokCopy()">📋 复制令牌</button>
+    </div>
+    <div class="sub ml-0 mt-1">iPhone/iPad 用系统「快捷指令」上报电量与充电状态（iOS 拿不到整机 CPU 和亮/灭屏）。在快捷指令里 POST https://5130599.best/see/api/gw/battery，请求体：{"name":"设备名","battery":电池电量,"token":"上面的令牌"}；设备名填设备列表里的名字（如 iPhone 16 Pro）。充电事件自动化另加 "charging":true/false。</div>
     <div class="sec">采集器</div>
     <div class="sub ml-0 mt-1" id="colState">读取中…</div>
     <div class="row mt-2">
@@ -1227,8 +1233,22 @@ setInterval(loadStatus,2000); setInterval(loadDevices,2000); setInterval(loadEve
 setInterval(loadGwStats,15000);
 setInterval(function(){ if(curIp) loadDetail(); },3000);
 var SEE_VERCODE = 0;
-function openSys(){ document.getElementById('sysPanel').style.display='flex'; loadSys(); colLoad(); if(typeof xmLoad==='function') xmLoad(); }
+function openSys(){ document.getElementById('sysPanel').style.display='flex'; loadSys(); colLoad(); iosTokLoad(); if(typeof xmLoad==='function') xmLoad(); }
 function closeSys(){ document.getElementById('sysPanel').style.display='none'; }
+function iosTokLoad(){
+  apiFetch(API + '/battery-token').then(function(r){ return r.json(); }).then(function(d){
+    var el = document.getElementById('iosTok');
+    if (el && d && d.ok) el.value = d.token || '';
+  }).catch(function(){});
+}
+function iosTokCopy(){
+  var el = document.getElementById('iosTok');
+  if (!el || !el.value) return;
+  var btn = el.nextElementSibling;
+  var done = function(){ if (btn) { var t = btn.textContent; btn.textContent = '✅ 已复制'; setTimeout(function(){ btn.textContent = t; }, 1500); } };
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(el.value).then(done, function(){});
+  else { el.select(); try { document.execCommand('copy'); done(); } catch (e) {} }
+}
 document.getElementById('sysPanel').addEventListener('click', function(e){ if(e.target===this) closeSys(); });
 function xmRender(d){
   var st=document.getElementById('xmState'), out=document.getElementById('xmOut');

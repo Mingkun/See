@@ -1,11 +1,11 @@
 {
-  "versionCode": 254,
-  "versionName": "3.143",
-  "md5": "ca35ae3558648c3bbeaac2e508a5432b",
-  "size": 2165878,
+  "versionCode": 255,
+  "versionName": "3.144",
+  "md5": "6e642748a274a22cb177c10ec8e8f6de",
+  "size": 2166454,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.143.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.143.apk",
-  "note": "修复误报的秒级无人段：不足60秒不记无人；短段显示精确到秒",
-  "publishedAt": 1798021623
+  "apk": "https://5130599.best/see/downloads/see-android-v3.144.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.144.apk",
+  "note": "系统设置新增快捷指令上报令牌；服务端支持 iPhone/iPad 按设备名上报电量充电状态",
+  "publishedAt": 1798068597
 }
