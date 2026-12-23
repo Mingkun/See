@@ -1,11 +1,11 @@
 {
-  "versionCode": 252,
-  "versionName": "3.141",
-  "md5": "3ab651521a9fa8a23d046d9b78c7a789",
-  "size": 2165698,
+  "versionCode": 253,
+  "versionName": "3.142",
+  "md5": "87cbb1d7b36a389c42d275f87141f91a",
+  "size": 2165766,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.141.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.141.apk",
-  "note": "房间卡片显示 有人/无人 · 从几点开始 · 持续时长",
-  "publishedAt": 1797953616
+  "apk": "https://5130599.best/see/downloads/see-android-v3.142.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.142.apk",
+  "note": "房间详情合并展示有人/无人时间段",
+  "publishedAt": 1797994277
 }

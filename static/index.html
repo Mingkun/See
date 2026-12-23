@@ -3960,17 +3960,14 @@ function senRoomDetail(room, silent){
     + '<canvas class="sen24big" id="sen24Big"></canvas>'
     + '<div class="sen24ax" id="sen24Ax"></div>'
     + '<div class="hint" style="font-size:11px;margin:4px 0 6px">每分钟一格：绿色=有人，灰色=没人，红线=今日 0:00</div>';
-  h += '<div class="sub" style="font-size:12px;margin:10px 0 4px">🟢 有人 '+senDur(l24.sec)+' · '+(l24.count||0)+' 段</div>';
-  if (!l24segs.length) h += '<div class="hint">最近 24 小时没有在房记录</div>';
-  l24segs.slice().reverse().forEach(function(x){
-    h += '<div class="sen-seg"><span class="dot" style="background:#22c55e"></span><span>'+senHM(x.start)+' – '
-      + (x.ongoing ? '现在' : senHM(x.end))+'</span>'
-      + '<span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
-  });
-  h += '<div class="sub" style="font-size:12px;margin:12px 0 4px">⚪ 无人 '+senDur(l24.idle_sec)+' · '+idleSegs.length+' 段</div>';
-  if (!idleSegs.length) h += '<div class="hint">最近 24 小时没有无人记录</div>';
-  idleSegs.slice().reverse().forEach(function(x){
-    h += '<div class="sen-seg"><span class="dot" style="background:#94a3b8"></span><span>'+senHM(x.start)+' – '
+  var allSegs = l24segs.map(function(x){ return {start:x.start, end:x.end, sec:x.sec, ongoing:x.ongoing, occupied:true}; })
+    .concat(idleSegs.map(function(x){ return {start:x.start, end:x.end, sec:x.sec, ongoing:x.ongoing, occupied:false}; }));
+  allSegs.sort(function(a, b){ return b.start - a.start; });
+  h += '<div class="sub" style="font-size:12px;margin:10px 0 4px">时间段（新 → 旧）</div>';
+  if (!allSegs.length) h += '<div class="hint">最近 24 小时没有记录</div>';
+  allSegs.forEach(function(x){
+    h += '<div class="sen-seg"><span class="dot" style="background:'+(x.occupied ? '#22c55e' : '#94a3b8')+'"></span><span>'
+      + (x.occupied ? '有人' : '无人') + ' ' + senHM(x.start)+' – '
       + (x.ongoing ? '现在' : senHM(x.end))+'</span>'
       + '<span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
   });
