@@ -24,6 +24,7 @@ import io
 import json
 import os
 import re
+import socket
 import subprocess
 import sys
 import threading
@@ -342,6 +343,7 @@ class Collector(object):
         self.known = {}          # devkey -> (name, ip, last_seen_ts, link)
         self.cfg_ts = 0.0
         self.cmd_ts = 0.0
+        self.dns = None          # DNS 转发/记录（2026-12-24 方案B，cfg.dnsOn 启动后常驻）
         self.on_ts = 0.0          # 最近一次「只拉开关」的时间
         self.off_log = 0.0        # 暂停期间日志节流
         self.up_log = 0.0         # 上传日志节流（间隔缩小后不然刷屏）
@@ -386,7 +388,8 @@ class Collector(object):
                     'on': bool(j.get('on')), 'anDev': j.get('anDev') or '',
                     'anWin': j.get('anWin') or 24,
                     'sampleEvery': j.get('sampleEvery') or 0,
-                    'uploadEvery': j.get('uploadEvery') or 0}
+                    'uploadEvery': j.get('uploadEvery') or 0,
+                    'dnsOn': bool(j.get('dnsOn'))}
         self.cfg['pa' + 'ss'] = j.get('pa' + 'ss') or ''
         self.cfg_ts = time.time()
         return True
@@ -860,6 +863,15 @@ class Collector(object):
                     self.refresh_cfg()
                 elif time.time() - self.on_ts > cfg_every:
                     self.poll_on()
+                if self.cfg.get('dnsOn') and self.dns is None:
+                    # 启动后常驻：中途关掉会断全家 DNS；彻底停用先改回路由器 DNS 再重启采集器
+                    try:
+                        self.dns = DnsForwarder(self.api, self.key, self.http)
+                        self.dns.start()
+                    except OSError as e:
+                        log('DNS 53 端口监听失败（%s）：可能有 dnsmasq/systemd-resolved 占用' % e)
+                        self.dns = None
+                        time.sleep(60)
                 if self.enabled:
                     if self.was_enabled is False:
                         log('采集恢复：将重新登录网关（会话可能已被浏览器顶掉）')
@@ -915,6 +927,216 @@ class Collector(object):
                     % (_cost, _iv, tl.get('ai') or 0, tl.get('dv') or 0, tl.get('cpu') or 0,
                        tl.get('devs') or 0, getattr(self.gw, 'logins', 0) if self.gw else 0))
             time.sleep(max(0.5, _iv - _cost))
+
+
+# ==================== DNS 转发与记录（2026-12-24 方案B） ====================
+# 路由器 DHCP 把主 DNS 指到本机后，采集器顺带做纯转发 DNS 并记录查询。
+# 不加缓存、报文原样转发（保 EDNS/cookie 兼容），上游 223.5.5.5 / 119.29.29.29。
+DNS_PORT = 53
+DNS_UPS = ['223.5.5.5', '119.29.29.29']
+
+
+def dns_qname(pkt):
+    """解析 DNS 报文问题区的域名与类型；解析不了返回 ('', 0)。"""
+    try:
+        if len(pkt) < 17:
+            return '', 0
+        i = 12
+        labels = []
+        while True:
+            n = pkt[i]
+            if n == 0:
+                break
+            if n & 0xC0 or len(labels) > 12:
+                return '', 0
+            i += 1
+            if i + n > len(pkt):
+                return '', 0
+            labels.append(pkt[i:i + n].decode('ascii', 'replace'))
+            i += n
+        qtype = (pkt[i + 1] << 8) | pkt[i + 2]
+        return '.'.join(labels).lower(), qtype
+    except Exception:
+        return '', 0
+
+
+class DnsForwarder(object):
+    """53 端口纯转发 + 查询记录，30 秒批量上报 /api/gw/dns（机器密钥）。"""
+
+    def __init__(self, api, key, http, port=DNS_PORT, ups=None):
+        self.api = api
+        self.key = key
+        self.http = http
+        self.port = port
+        self.ups = ups or list(DNS_UPS)
+        self.rows = []
+        self.lock = threading.Lock()
+        self.last_flush = 0.0
+
+    def start(self):
+        usock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        usock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        usock.bind(('0.0.0.0', self.port))
+        usock.settimeout(2.0)
+        lsock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        lsock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        lsock.bind(('0.0.0.0', self.port))
+        lsock.listen(16)
+        lsock.settimeout(2.0)
+        self.usock = usock
+        self.lsock = lsock
+        threading.Thread(target=self._udp_loop, daemon=True).start()
+        threading.Thread(target=self._tcp_loop, daemon=True).start()
+        threading.Thread(target=self._flush_loop, daemon=True).start()
+        log('DNS 记录已启用：监听 0.0.0.0:%d，上游 %s（每 30 秒批量上报）' %
+            (self.port, '/'.join(self.ups)))
+
+    def _up_udp(self, pkt):
+        for up in self.ups:
+            s = None
+            try:
+                s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                s.settimeout(3.0)
+                s.sendto(pkt, (up, 53))
+                data, _ = s.recvfrom(4096)
+                return data
+            except Exception:
+                continue
+            finally:
+                try:
+                    if s:
+                        s.close()
+                except Exception:
+                    pass
+        return None
+
+    def _up_tcp(self, pkt):
+        for up in self.ups:
+            s = None
+            try:
+                s = socket.create_connection((up, 53), timeout=5)
+                s.sendall(len(pkt).to_bytes(2, 'big') + pkt)
+                hdr = b''
+                while len(hdr) < 2:
+                    c = s.recv(2 - len(hdr))
+                    if not c:
+                        return None
+                    hdr += c
+                n = (hdr[0] << 8) | hdr[1]
+                body = b''
+                while len(body) < n:
+                    c = s.recv(n - len(body))
+                    if not c:
+                        return None
+                    body += c
+                return body
+            except Exception:
+                continue
+            finally:
+                try:
+                    if s:
+                        s.close()
+                except Exception:
+                    pass
+        return None
+
+    def _udp_loop(self):
+        while True:
+            try:
+                pkt, addr = self.usock.recvfrom(4096)
+            except socket.timeout:
+                self._tick()
+                continue
+            except OSError:
+                time.sleep(1)
+                continue
+            name, qt = dns_qname(pkt)
+            resp = self._up_udp(pkt)
+            if resp is not None:
+                try:
+                    self.usock.sendto(resp, addr)
+                except OSError:
+                    pass
+            self._record(addr[0], name, qt)
+
+    def _tcp_loop(self):
+        while True:
+            try:
+                conn, addr = self.lsock.accept()
+            except socket.timeout:
+                self._tick()
+                continue
+            except OSError:
+                time.sleep(1)
+                continue
+            threading.Thread(target=self._tcp_conn, args=(conn, addr[0]), daemon=True).start()
+
+    def _tcp_conn(self, conn, ip):
+        try:
+            conn.settimeout(5.0)
+            hdr = b''
+            while len(hdr) < 2:
+                c = conn.recv(2 - len(hdr))
+                if not c:
+                    return
+                hdr += c
+            n = (hdr[0] << 8) | hdr[1]
+            pkt = b''
+            while len(pkt) < n:
+                c = conn.recv(n - len(pkt))
+                if not c:
+                    return
+                pkt += c
+            name, qt = dns_qname(pkt)
+            resp = self._up_tcp(pkt)
+            if resp:
+                conn.sendall(len(resp).to_bytes(2, 'big') + resp)
+            self._record(ip, name, qt)
+        except Exception:
+            pass
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def _record(self, ip, name, qt):
+        if not name:
+            return
+        with self.lock:
+            self.rows.append([int(time.time()), ip, name, qt])
+            if len(self.rows) > 20000:
+                del self.rows[:len(self.rows) - 20000]
+
+    def _tick(self):
+        with self.lock:
+            n = len(self.rows)
+        if n >= 200 or (n and time.time() - self.last_flush >= 30):
+            self.flush()
+
+    def _flush_loop(self):
+        while True:
+            time.sleep(30)
+            self._tick()
+
+    def flush(self):
+        with self.lock:
+            rows = self.rows[:1000]
+        if not rows:
+            return
+        body = json.dumps({'queries': rows, 'ts': int(time.time())}).encode()
+        try:
+            st, txt = self.http.post(self.api + '/api/gw/dns', body,
+                                     {'Content-Type': 'application/json', 'X-See-Key': self.key})
+            j = json.loads(txt)
+            if st == 200 and isinstance(j, dict) and j.get('ok'):
+                with self.lock:
+                    del self.rows[:len(rows)]
+                self.last_flush = time.time()
+            else:
+                log('DNS 上传被拒：%s %s' % (st, (j.get('error') if isinstance(j, dict) else txt or '')[:80]))
+        except Exception as e:
+            log('DNS 上传失败（保留 %d 条待重传）：%s' % (len(self.rows), e))
 
 
 def main():

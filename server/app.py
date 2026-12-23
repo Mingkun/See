@@ -1340,7 +1340,101 @@ def api_gw_cred():
                    **{'pass': cfg.get('pass') or ''}, on=_eff_on(cfg),
                    anDev=cfg.get('anDev') or '', anWin=cfg.get('anWin') or 24,
                    sampleEvery=cfg.get('sampleEvery') or 0,
-                   uploadEvery=cfg.get('uploadEvery') or 0)
+                   uploadEvery=cfg.get('uploadEvery') or 0,
+                   dnsOn=bool(cfg.get('dnsOn')))
+
+
+DNS_KEEP_DAYS = 30
+_DNS_PRUNE_TS = 0.0
+_DNS_QTYPE = {1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT',
+              28: 'AAAA', 33: 'SRV', 64: 'SVCB', 65: 'HTTPS', 255: 'ANY'}
+
+
+def _dns_conn():
+    import sqlite3
+    conn = sqlite3.connect(os.path.join(ROOT, 'data', 'see.db'), timeout=20)
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS dns_queries(
+        ts INTEGER, ip TEXT, name TEXT, qtype INTEGER);
+    CREATE INDEX IF NOT EXISTS idx_dns_ts ON dns_queries(ts);
+    CREATE INDEX IF NOT EXISTS idx_dns_name_ts ON dns_queries(name, ts);
+    CREATE INDEX IF NOT EXISTS idx_dns_ip_ts ON dns_queries(ip, ts);
+    """)
+    conn.commit()
+    return conn
+
+
+@app.route('/api/gw/dns', methods=['OPTIONS', 'POST'])
+def api_gw_dns():
+    """采集器 DNS 转发记录上报（仅机器密钥）。body: {'queries': [[ts, ip, name, qtype], ...]}"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() != 'key':
+        return _deny()
+    global _DNS_PRUNE_TS
+    try:
+        data = request.get_json(silent=True) or {}
+        rows = data.get('queries')
+        if not isinstance(rows, list):
+            return jsonify(ok=False, error='queries 必须是数组'), 400
+        now = int(time.time())
+        clean = []
+        for r in rows[:5000]:
+            try:
+                ts = int(r[0]); ip = str(r[1])[:45]
+                name = str(r[2]).strip().lower()[:253]; qt = int(r[3])
+                if not name or ts < now - 3 * 86400 or ts > now + 300:
+                    continue
+                clean.append((ts, ip, name, qt))
+            except Exception:
+                continue
+        if not clean:
+            return jsonify(ok=True, saved=0)
+        conn = _dns_conn()
+        with conn:
+            conn.executemany('INSERT INTO dns_queries(ts, ip, name, qtype) VALUES(?,?,?,?)', clean)
+        conn.close()
+        if now - _DNS_PRUNE_TS > 3600:
+            _DNS_PRUNE_TS = now
+            conn = _dns_conn()
+            with conn:
+                conn.execute('DELETE FROM dns_queries WHERE ts < ?', (now - DNS_KEEP_DAYS * 86400,))
+            conn.close()
+        return jsonify(ok=True, saved=len(clean))
+    except Exception as e:
+        return jsonify(ok=False, error=str(e)[:120]), 500
+
+
+@app.route('/api/gw/dns/stats', methods=['OPTIONS', 'GET'])
+def api_gw_dns_stats():
+    """DNS 记录查询：近 N 小时总量、Top 域名、按设备、最近查询。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        try:
+            hours = max(1, min(int(request.args.get('hours', '24')), 24 * 7))
+        except Exception:
+            hours = 24
+        now = int(time.time())
+        since = now - hours * 3600
+        conn = _dns_conn()
+        total = conn.execute('SELECT COUNT(*) FROM dns_queries WHERE ts>=?', (since,)).fetchone()[0]
+        top = [{'name': r[0], 'count': r[1]} for r in conn.execute(
+            'SELECT name, COUNT(*) c FROM dns_queries WHERE ts>=? GROUP BY name ORDER BY c DESC LIMIT 50',
+            (since,))]
+        clients = [{'ip': r[0], 'count': r[1], 'last': r[2]} for r in conn.execute(
+            'SELECT ip, COUNT(*) c, MAX(ts) last FROM dns_queries WHERE ts>=? GROUP BY ip ORDER BY c DESC LIMIT 30',
+            (since,))]
+        recent = [{'ts': r[0], 'ip': r[1], 'name': r[2], 'type': _DNS_QTYPE.get(r[3], r[3])}
+                  for r in conn.execute(
+            'SELECT ts, ip, name, qtype FROM dns_queries WHERE ts>=? ORDER BY ts DESC LIMIT 50', (since,))]
+        conn.close()
+        return jsonify(ok=True, now=now, hours=hours, total=total,
+                       top=top, clients=clients, recent=recent)
+    except Exception as e:
+        return jsonify(ok=False, error=str(e)[:120]), 500
 
 
 @app.route('/api/gw/on', methods=['OPTIONS', 'GET'])
