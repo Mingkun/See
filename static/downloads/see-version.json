@@ -1,11 +1,11 @@
 {
-  "versionCode": 253,
-  "versionName": "3.142",
-  "md5": "87cbb1d7b36a389c42d275f87141f91a",
-  "size": 2165766,
+  "versionCode": 254,
+  "versionName": "3.143",
+  "md5": "ca35ae3558648c3bbeaac2e508a5432b",
+  "size": 2165878,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.142.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.142.apk",
-  "note": "房间详情合并展示有人/无人时间段",
-  "publishedAt": 1797994277
+  "apk": "https://5130599.best/see/downloads/see-android-v3.143.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.143.apk",
+  "note": "修复误报的秒级无人段：不足60秒不记无人；短段显示精确到秒",
+  "publishedAt": 1798021623
 }

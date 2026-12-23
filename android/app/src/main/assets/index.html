@@ -3482,6 +3482,10 @@ var SEN = null; var SEN_T = null; var SEN_DETAIL = '';
 function senHM(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
   function p(n){ return (n<10?'0':'')+n; }
   return p(d.getHours())+':'+p(d.getMinutes()); }
+function senHMS(ts){ if(!ts) return '–'; var d = new Date(ts*1000);
+  function p(n){ return (n<10?'0':'')+n; }
+  return p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
+function senRange(x){ return senHM(x.start)+' – '+(x.ongoing ? '现在' : senHM(x.end)); }
 function senSinceHM(ts, now){ if(!ts) return '–';
   var d = new Date(ts*1000), ref = new Date((now||ts)*1000);
   if (d.toDateString() !== ref.toDateString()) {
@@ -3966,9 +3970,9 @@ function senRoomDetail(room, silent){
   h += '<div class="sub" style="font-size:12px;margin:10px 0 4px">时间段（新 → 旧）</div>';
   if (!allSegs.length) h += '<div class="hint">最近 24 小时没有记录</div>';
   allSegs.forEach(function(x){
+    var rng = (!x.ongoing && x.end - x.start < 60) ? (senHMS(x.start)+' – '+senHMS(x.end)) : senRange(x);
     h += '<div class="sen-seg"><span class="dot" style="background:'+(x.occupied ? '#22c55e' : '#94a3b8')+'"></span><span>'
-      + (x.occupied ? '有人' : '无人') + ' ' + senHM(x.start)+' – '
-      + (x.ongoing ? '现在' : senHM(x.end))+'</span>'
+      + (x.occupied ? '有人' : '无人') + ' ' + rng + '</span>'
       + '<span class="sub" style="margin-left:auto">'+senDur(x.sec)+'</span></div>';
   });
   var days = r.days || [];

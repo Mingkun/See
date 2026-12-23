@@ -168,7 +168,9 @@ def _last24(segments, now):
         idle.append((cur, now))
     idle_segs = []
     for a, b in idle:
-        if b - a < MIN_SEG:
+        # 无人段同样走去抖阈值：不足 MERGE_GAP 的「无人」（含有人段尾延 12s 造成的缩水）
+        # 一律丢弃，视为仍有人，避免出现 <60s 甚至同一分钟内起止的无人行
+        if b - a < max(MIN_SEG, MERGE_GAP):
             continue
         idle_segs.append({'start': int(a), 'end': int(b), 'sec': int(b - a),
                           'ongoing': bool(b >= now and not (segs and segs[-1]['ongoing']))})
