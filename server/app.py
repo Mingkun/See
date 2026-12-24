@@ -298,6 +298,11 @@ KEY_PATH = os.path.join(ROOT, 'data', 'api-key.txt')
 KEY_PREV_PATH = os.path.join(ROOT, 'data', 'api-key.prev')
 KEY_GRACE_HOURS = 72
 
+# 休息页热加载缓存：/api/gw/keys（120s，设备键列表极少变化）、/api/rest-stats（10s，
+# 与 gw_samples 10s 采样节奏一致；页面本身 60s 才整页刷新，10s 内的滞后不可感知）
+_GWKEYS_CACHE = {'ts': 0.0, 'days': None, 'keys': None}
+_RESTSTATS_CACHE = {'ts': 0.0, 'days': None, 'data': None}
+
 
 def _api_key():
     try:
@@ -1527,6 +1532,9 @@ def api_gw_keys():
         return _deny()
     days = int(request.args.get('days', 7))
     now = int(time.time())
+    if (_GWKEYS_CACHE['keys'] is not None and _GWKEYS_CACHE['days'] == days
+            and now - _GWKEYS_CACHE['ts'] < 120):
+        return jsonify(ok=True, now=now, keys=_GWKEYS_CACHE['keys'])
     keys = store.gw_keys(now - days * 86400)
     m = _merge_map()
     if m:
@@ -1555,6 +1563,7 @@ def api_gw_keys():
             if k.get('key') in nm_ov:
                 k['name'] = nm_ov[k['key']]
                 k['name_fixed'] = 1
+    _GWKEYS_CACHE.update(ts=time.time(), days=days, keys=keys)
     return jsonify(ok=True, now=now, keys=keys)
 
 
@@ -1905,6 +1914,12 @@ def api_rest_stats():
         days = max(1, min(int(request.args.get('days', 7)), 30))
     except Exception:  # noqa: BLE001
         days = 7
+    now = int(time.time())
+    c = _RESTSTATS_CACHE
+    if c['data'] is not None and c['days'] == days and now - c['ts'] < 10:
+        out = dict(c['data'])
+        out['now'] = now
+        return jsonify(ok=True, **out)
     try:
         import sys as _sys
         scripts = os.path.join(ROOT, 'scripts')
@@ -1914,6 +1929,7 @@ def api_rest_stats():
         data = rest_periods.stats(days=days)
     except Exception as exc:  # noqa: BLE001
         return jsonify(ok=False, error=str(exc)[:200]), 500
+    _RESTSTATS_CACHE.update(ts=time.time(), days=days, data=data)
     return jsonify(ok=True, **data)
 
 
