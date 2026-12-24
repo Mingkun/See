@@ -1,0 +1,51 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.mingkun.seelite"
+4    android:versionCode="1"
+5    android:versionName="1.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.INTERNET" />
+11-->/work/see/seelite/app/src/main/AndroidManifest.xml:4:5-67
+11-->/work/see/seelite/app/src/main/AndroidManifest.xml:4:22-64
+12    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+12-->/work/see/seelite/app/src/main/AndroidManifest.xml:5:5-79
+12-->/work/see/seelite/app/src/main/AndroidManifest.xml:5:22-76
+13
+14    <application
+14-->/work/see/seelite/app/src/main/AndroidManifest.xml:7:5-21:19
+15        android:allowBackup="true"
+15-->/work/see/seelite/app/src/main/AndroidManifest.xml:11:9-35
+16        android:debuggable="true"
+17        android:extractNativeLibs="false"
+18        android:icon="@mipmap/ic_launcher"
+18-->/work/see/seelite/app/src/main/AndroidManifest.xml:9:9-43
+19        android:label="see Lite"
+19-->/work/see/seelite/app/src/main/AndroidManifest.xml:8:9-33
+20        android:theme="@android:style/Theme.Material.Light.NoActionBar" >
+20-->/work/see/seelite/app/src/main/AndroidManifest.xml:10:9-72
+21        <activity
+21-->/work/see/seelite/app/src/main/AndroidManifest.xml:12:9-20:20
+22            android:name="com.mingkun.seelite.MainActivity"
+22-->/work/see/seelite/app/src/main/AndroidManifest.xml:13:13-41
+23            android:configChanges="orientation|screenSize|keyboardHidden"
+23-->/work/see/seelite/app/src/main/AndroidManifest.xml:15:13-74
+24            android:exported="true" >
+24-->/work/see/seelite/app/src/main/AndroidManifest.xml:14:13-36
+25            <intent-filter>
+25-->/work/see/seelite/app/src/main/AndroidManifest.xml:16:13-19:29
+26                <action android:name="android.intent.action.MAIN" />
+26-->/work/see/seelite/app/src/main/AndroidManifest.xml:17:17-69
+26-->/work/see/seelite/app/src/main/AndroidManifest.xml:17:25-66
+27
+28                <category android:name="android.intent.category.LAUNCHER" />
+28-->/work/see/seelite/app/src/main/AndroidManifest.xml:18:17-77
+28-->/work/see/seelite/app/src/main/AndroidManifest.xml:18:27-74
+29            </intent-filter>
+30        </activity>
+31    </application>
+32
+33</manifest>

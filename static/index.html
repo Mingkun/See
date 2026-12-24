@@ -101,6 +101,11 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   body.web .app-only { display:none; }
   /* app 端（纯查看客户端）隐藏采集侧配置：网关账号与开关只在网页里配（微服采集器读它） */
   body.app .collect { display:none; }
+  /* lite 轻量模式（?lite=1）：只保留 休息/米家 两页，隐藏主 App 专属区块 */
+  body.lite #tabAn, body.lite #tabMon, body.lite #tabObs { display: none; }
+  body.lite #sysUpdSec, body.lite #sysVer, body.lite #updBtn, body.lite #updOut, body.lite #dlSec,
+  body.lite #dlHint, body.lite #dlUrl, body.lite #dlCopy, body.lite #dlOpen, body.lite #dlOut,
+  body.lite #sysColWrap { display: none; }
   .sec:first-child { margin-top:0; }
   .h2 { font-size:var(--fs-lg); font-weight:650; }
   .link { display:inline-block; margin-top:var(--sp-1); font-size:var(--fs-md); color:var(--brand); }
@@ -552,7 +557,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
   <div class="mbox">
     <div class="mhead"><strong class="h2">系统设置</strong><button onclick="closeSys()" class="xbtn">×</button></div>
     <div class="sub" id="sysInfo">–</div>
-    <div class="sec">版本与更新</div>
+    <div class="sec" id="sysUpdSec">版本与更新</div>
     <div class="sub" id="sysVer">–</div>
     <button id="updBtn" onclick="checkUpdate()" class="btn mt-2">🔄 检查更新</button>
     <div id="updOut" class="sub mt-2"></div>
@@ -562,6 +567,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
       <button type="button" class="btn" onclick="iosTokCopy()">📋 复制令牌</button>
     </div>
     <div class="sub ml-0 mt-1">iPhone/iPad 用系统「快捷指令」上报电量与充电状态（iOS 拿不到整机 CPU 和亮/灭屏）。在快捷指令里 POST https://5130599.best/see/api/gw/battery，请求体：{"name":"设备名","battery":电池电量,"token":"上面的令牌"}；设备名填设备列表里的名字（如 iPhone 16 Pro）。充电事件自动化另加 "charging":true/false。</div>
+    <div id="sysColWrap">
     <div class="sec">采集器</div>
     <div class="sub ml-0 mt-1" id="colState">读取中…</div>
     <div class="row mt-2">
@@ -575,6 +581,7 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
       <a class="btn" href="http://192.168.1.1/" target="_blank" rel="noopener">↗ 打开光猫</a>
     </div>
     <div class="sub ml-0 mt-1" id="colLoginOut"></div>
+    </div>
     <div class="collect">
     <div class="sec">云端采集（微服）</div>
     <div class="sub ml-0 mt-1">手机端不再采集：网关数据由家里的微服采集器上报，app 只负责查看。这里配的是采集器登录网关的账号，以及它的总开关。</div>
@@ -638,13 +645,13 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <input id="pwNew2" type="password" class="inp mt-1" placeholder="再输一遍新口令" autocomplete="new-password">
     <div class="row mt-2"><button type="button" onclick="chPass()" class="btn">🔑 修改口令</button></div>
     <div id="pwOut" class="sub mt-1"></div>
-    <div class="sec">客户端下载</div>
-    <div class="sub ml-0 mt-1">地址可直接长按选中复制；也可以点下面「📋 复制链接」。</div>
+    <div class="sec" id="dlSec">客户端下载</div>
+    <div class="sub ml-0 mt-1" id="dlHint">地址可直接长按选中复制；也可以点下面「📋 复制链接」。</div>
     <input id="dlUrl" class="inp mt-1" style="width:100%;" readonly value="https://5130599.best/see/downloads/see-android.apk"
            onclick="this.select()" onfocus="this.select()">
     <div class="row mt-2">
       <button type="button" id="dlCopy" onclick="copyDlUrl()" class="btn primary">📋 复制链接</button>
-      <a href="https://5130599.best/see/downloads/see-android.apk" target="_blank" rel="noopener" style="text-decoration:none;" class="btn ghost">⬇ 打开下载</a>
+      <a id="dlOpen" href="https://5130599.best/see/downloads/see-android.apk" target="_blank" rel="noopener" style="text-decoration:none;" class="btn ghost">⬇ 打开下载</a>
     </div>
     <div id="dlOut" class="sub mt-1"></div>
   </div>
@@ -660,7 +667,10 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
 <script>
 /* 非安卓环境（公网网页版）标记为 web：隐藏安卓专属入口；app 内反之隐藏采集侧配置 */
 try { document.body.classList.add(window.SeeBridge ? 'app' : 'web'); } catch (e) {}
+var LITE = /(?:\?|&)lite=1/.test(location.search);
+try { if (LITE) document.body.classList.add('lite'); } catch (e) {}
 function seeTab(w){
+  if (LITE && w!=='rest' && w!=='sen') w='rest';
   document.getElementById('viewMon').style.display = w==='mon' ? '' : 'none';
   document.getElementById('viewObs').style.display = w==='obs' ? '' : 'none';
   document.getElementById('viewAn').style.display = w==='an' ? '' : 'none';
@@ -678,7 +688,7 @@ function seeTab(w){
   if (w==='an') { anInit(); anLiveStart(); } else { anLiveStop(); }
   if (w==='rest') loadRest(); else restStop();
 }
-setTimeout(function(){ seeTab(window.SeeBridge ? 'rest' : 'an'); }, 0);   // 延迟到全部脚本块解析后再开默认页：APP 默认休息页、网页保持分析页；块内同步调用会因 anInit/loadRest 尚未定义而中断整个脚本块
+setTimeout(function(){ seeTab((window.SeeBridge || LITE) ? 'rest' : 'an'); }, 0);   // 延迟到全部脚本块解析后再开默认页：APP 默认休息页、网页保持分析页；块内同步调用会因 anInit/loadRest 尚未定义而中断整个脚本块
 /* ===== 休息统计 ===== */
 var REST_T = null;
 var IPAD_KIND = '';

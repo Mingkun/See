@@ -1,11 +1,11 @@
 {
-  "versionCode": 255,
-  "versionName": "3.144",
-  "md5": "6e642748a274a22cb177c10ec8e8f6de",
-  "size": 2166454,
+  "versionCode": 256,
+  "versionName": "3.145",
+  "md5": "82cb5eeb568e1e70f31ba9ce9546ab76",
+  "size": 2166754,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.144.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.144.apk",
-  "note": "系统设置新增快捷指令上报令牌；服务端支持 iPhone/iPad 按设备名上报电量充电状态",
-  "publishedAt": 1798068597
+  "apk": "https://5130599.best/see/downloads/see-android-v3.145.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.145.apk",
+  "note": "主页支持 lite 轻量模式（?lite=1 仅休息+米家两页）",
+  "publishedAt": 1798094506
 }

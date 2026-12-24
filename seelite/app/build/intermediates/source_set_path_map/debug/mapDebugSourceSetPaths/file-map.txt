@@ -1,0 +1,7 @@
+com.mingkun.seelite.app-pngs-0 /work/see/seelite/app/build/generated/res/pngs/debug
+com.mingkun.seelite.app-resValues-1 /work/see/seelite/app/build/generated/res/resValues/debug
+com.mingkun.seelite.app-packageDebugResources-2 /work/see/seelite/app/build/intermediates/incremental/debug/packageDebugResources/merged.dir
+com.mingkun.seelite.app-packageDebugResources-3 /work/see/seelite/app/build/intermediates/incremental/debug/packageDebugResources/stripped.dir
+com.mingkun.seelite.app-debug-4 /work/see/seelite/app/build/intermediates/merged_res/debug/mergeDebugResources
+com.mingkun.seelite.app-debug-5 /work/see/seelite/app/src/debug/res
+com.mingkun.seelite.app-main-6 /work/see/seelite/app/src/main/res
