@@ -1047,6 +1047,7 @@ def api_gw_samples():
         if time.time() - _LAST_PRUNE[0] > 3600:
             _LAST_PRUNE[0] = time.time()
             store.prune_gw_samples(int(time.time()) - 86400)
+            store.wal_truncate_if_big()
     except Exception:  # noqa: BLE001
         pass
     return jsonify(ok=True, n=n)

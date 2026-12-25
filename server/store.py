@@ -234,3 +234,21 @@ class Store:
         with self._lock:
             self._db.execute('DELETE FROM gw_samples WHERE ts<?', (int(before),))
             self._db.commit()
+
+    def wal_truncate_if_big(self, threshold_mb: float = 32.0, min_interval_s: float = 3600.0):
+        """WAL 预写日志膨胀回收：长期读写下 WAL 文件可能停在几百 MB 不收缩；
+        每小时最多查一次，超过阈值（默认 32MB）就 TRUNCATE checkpoint 收回磁盘。"""
+        import os as _os
+        import time as _time
+        with self._lock:
+            try:
+                if _time.time() - float(getattr(self, "_wal_ck_ts", 0.0)) < min_interval_s:
+                    return
+                wal = DB_PATH + "-wal"
+                if not _os.path.exists(wal) or _os.path.getsize(wal) <= threshold_mb * 1024 * 1024:
+                    self._wal_ck_ts = _time.time()
+                    return
+                self._db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                self._wal_ck_ts = _time.time()
+            except Exception:
+                pass
