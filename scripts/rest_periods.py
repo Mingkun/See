@@ -240,9 +240,11 @@ def _reconcile(conn, state: dict, now: int) -> None:
                          (kind, int(since) - 60))
             record(conn, kind, int(since), 0)
         elif checked and checked >= now - 1800:
-            # 线上刚刚确认「不在休息」：回放到现在的尾部段是过期的
-            conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts>=?",
-                         (kind, checked - 600))
+            # 线上刚刚确认「不在休息」：只清「在 checked 时刻仍声称在休息」的幻影段；
+            # 正常结束的段（end_ts<=checked）必须保留，否则刚结束的合法休息会被误删
+            # （2026-12-25 全员休息 0 分钟事故）
+            conn.execute("DELETE FROM rest_periods WHERE kind=? AND start_ts<? AND (end_ts=0 OR end_ts>?)",
+                         (kind, checked, checked))
         conn.commit()
     devs = state.get("devs") if isinstance(state.get("devs"), dict) else {}
     for dk, dst in devs.items():
@@ -256,8 +258,8 @@ def _reconcile(conn, state: dict, now: int) -> None:
                          (kind, since - 60))
             record(conn, kind, since, 0)
         elif checked and checked >= now - 1800:
-            conn.execute("DELETE FROM rest_periods WHERE kind=? AND end_ts>=?",
-                         (kind, checked - 600))
+            conn.execute("DELETE FROM rest_periods WHERE kind=? AND start_ts<? AND (end_ts=0 OR end_ts>?)",
+                         (kind, checked, checked))
         conn.commit()
 
 
