@@ -485,6 +485,10 @@ button, button *, .btn, .btn *, .tab, .tab * { -webkit-user-select:none; user-se
     <div class="pt"><span>🚪 智能门铃</span><span class="sub" id="dbSub">加载中…</span></div>
     <div id="dbBody"><div class="hint">加载中…</div></div>
   </div>
+  <div class="panel" id="nwPanel">
+    <div class="pt"><span>🤖 云鲸扫拖机器人</span><span class="sub" id="nwSub">加载中…</span></div>
+    <div id="nwBody"><div class="hint">加载中…</div></div>
+  </div>
   <div class="panel" id="psPanel">
     <div class="pt"><span>🕵 人在传感器 Pro</span><span class="sub" id="psSub">加载中…</span></div>
     <div id="psBody"><div class="hint">加载中…</div></div>
@@ -3906,7 +3910,65 @@ function senDraw24(cv, buckets, h, start, now){
 }
 function senEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 function senStop(){ if (SEN_T) { clearTimeout(SEN_T); SEN_T = null; } }
-function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function') dbLoad(); if (typeof psLoad==='function') psLoad(); }
+/* —— 云鲸扫拖机器人 —— */
+var NW = null, NW_BUSY = false, NW_T = null;
+function nwStop(){ if (NW_T) { clearTimeout(NW_T); NW_T = null; } }
+function nwLoad(){
+  nwStop();
+  apiFetch(API + '/xiaomi/narwal').then(function(r){ return r.json(); }).then(function(d){
+    NW = d; nwRender(); nwTick();
+  }).catch(function(){
+    var el = document.getElementById('nwBody');
+    if (el) el.innerHTML = '<div class="hint">云鲸加载失败</div>';
+    nwTick();
+  });
+}
+function nwTick(){
+  nwStop();
+  var v = document.getElementById('viewSen');
+  if (!v || v.style.display === 'none') return;
+  NW_T = setTimeout(nwLoad, 60000);
+}
+function nwRender(){
+  var el = document.getElementById('nwBody'); if (!el || !NW || !NW.ok) return;
+  if (typeof uiEditing==='function' && uiEditing('nwBody')) return;
+  var sub = document.getElementById('nwSub');
+  if (sub) sub.textContent = '电量 ' + (NW.battery!=null ? NW.battery+'%' : '–') + ' · ' + (NW.mode_name || '–');
+  var h = '';
+  h += '<div style="display:flex;flex-wrap:wrap;gap:6px;font-size:12px;color:#475569;margin-bottom:8px">'
+    + '<span>🔋 电量 <b>'+(NW.battery!=null?NW.battery+'%':'–')+'</b></span>'
+    + '<span>· 模式 <b>'+(NW.mode_name||'–')+'</b></span>'
+    + '<span>· 工作状态 <b>'+(NW.work_raw!=null?NW.work_raw:'–')+'</b></span></div>';
+  h += '<div style="font-size:12px;color:#94a3b8;margin:4px 0 2px">模式选择（点击下发，机器人按新模式工作）</div><div class="plug-grid">';
+  [[1,'扫地'],[2,'拖地'],[3,'扫拖同时'],[4,'先扫后拖']].forEach(function(mv){
+    var on = NW.mode === mv[0];
+    h += '<div class="plug-sw'+(on?' on':'')+(NW_BUSY?' busy':'')+'" onclick="nwMode('+mv[0]+')">'+mv[1]+'</div>';
+  });
+  h += '</div>';
+  var hist = NW.history || [];
+  h += '<div style="font-size:12px;color:#94a3b8;margin:8px 0 2px">清扫记录（最近 '+Math.min(5,hist.length)+' 次）</div>';
+  if (!hist.length) h += '<div class="hint">暂无清扫记录</div>';
+  hist.slice(0,5).forEach(function(x){
+    var d = new Date(x.start*1000);
+    function p(n){return (n<10?'0':'')+n;}
+    var dt = (d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes());
+    var mins = Math.round((x.clean_time||0)/60);
+    var area = (x.area!=null ? (x.area/100).toFixed(1)+'㎡' : '–');
+    var res = x.task_res===1 ? '✅ 完成' : ('res'+x.task_res);
+    h += '<div style="display:flex;justify-content:space-between;font-size:12px;padding:4px 0;border-top:1px solid rgba(60,60,67,0.08)">'
+      + '<span>'+dt+'</span><span>面积 '+area+' · '+mins+' 分钟</span><span>'+res+'</span></div>';
+  });
+  el.innerHTML = h;
+}
+function nwMode(v){
+  if (NW_BUSY) return;
+  NW_BUSY = true;
+  apiFetch(API + '/xiaomi/narwal/mode', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({mode:v})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) alert('下发失败：' + ((d&&d.error)||'')); });
+  setTimeout(function(){ NW_BUSY = false; nwLoad(); }, 2000);
+}
+function senStart(){ senStop(); senLoad(); if (typeof plugLoad==='function') plugLoad(); if (typeof spkLoad==='function') spkLoad(); if (typeof dbLoad==='function') dbLoad(); if (typeof nwLoad==='function') nwLoad(); if (typeof psLoad==='function') psLoad(); }
 function senTick(){
   senStop();
   var v = document.getElementById('viewSen');

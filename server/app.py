@@ -2020,6 +2020,43 @@ def api_xiaomi_presence():
         return jsonify(ok=False, error=str(exc)[:200]), 500
 
 
+@app.route('/api/xiaomi/narwal', methods=['OPTIONS', 'GET'])
+def api_xiaomi_narwal():
+    """云鲸扫拖机器人状态：电量/模式/工作状态/清扫历史。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        import xiaomi_narwal
+        return jsonify(xiaomi_narwal.status(force=request.args.get('force') == '1'))
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
+@app.route('/api/xiaomi/narwal/mode', methods=['OPTIONS', 'POST'])
+def api_xiaomi_narwal_mode():
+    """云鲸清扫模式切换（mode: 1扫地/2拖地/3扫拖同时/4先扫后拖）。下发后机器人按新模式工作。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(silent=True) or {}
+    try:
+        import xiaomi_narwal
+        mode = int(data.get('mode'))
+    except Exception:
+        return jsonify(ok=False, error='mode 无效'), 400
+    try:
+        import xiaomi_narwal
+        xiaomi_narwal.set_mode(mode)
+        return jsonify(ok=True, mode=mode, mode_name=xiaomi_narwal.MODES.get(mode))
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
 @app.route('/api/xiaomi/presence/control', methods=['OPTIONS', 'POST'])
 def api_xiaomi_presence_control():
     """设置人在传感器 Pro 属性（雷达开关/指示灯/跨区域响应速度）。"""
