@@ -3939,16 +3939,16 @@ function nwRender(){
     + '<span>🔋 电量 <b>'+(NW.battery!=null?NW.battery+'%':'–')+'</b></span>'
     + '<span>· 模式 <b>'+(NW.mode_name||'–')+'</b></span>'
     + '<span>· 工作状态 <b>'+(NW.work_raw!=null?NW.work_raw:'–')+'</b></span></div>';
-  h += '<div style="font-size:12px;color:#94a3b8;margin:4px 0 2px">模式选择（仅切换模式，不启动机器人；点开始清洁才工作）</div><div class="plug-grid">';
+  h += '<div style="font-size:11px;color:#94a3b8;margin:8px 0 2px">模式（仅切换，不启动）</div><div style="display:flex;flex-wrap:wrap;gap:5px">';
   [[1,'扫地'],[2,'拖地'],[3,'扫拖同时'],[4,'先扫后拖']].forEach(function(mv){
     var on = NW.mode === mv[0];
-    h += '<div class="plug-sw'+(on?' on':'')+(NW_BUSY?' busy':'')+'" onclick="nwMode('+mv[0]+')">'+mv[1]+'</div>';
+    h += '<button type="button" style="padding:3px 9px;font-size:11px;border-radius:999px;border:1.5px solid '+(on?'#2563eb':'rgba(60,60,67,0.25)')+';background:'+(on?'rgba(37,99,235,0.12)':'transparent')+';color:'+(on?'#2563eb':'var(--ios-text-secondary)')+';font-weight:'+(on?'700':'400')+';'+(NW_BUSY?'opacity:0.5;':'')+'" onclick="nwMode('+mv[0]+')">'+mv[1]+'</button>';
   });
   h += '</div>';
-  h += '<div style="display:flex;gap:6px;margin-top:8px">'
-    + '<button type="button" class="btn sm primary'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'start\')">▶ 开始清洁（当前模式）</button>'
-    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'stop\')">⏹ 停止</button>'
-    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'gocharge\')">🔋 回充</button></div>';
+  h += '<div style="display:flex;gap:8px;margin-top:10px">'
+    + '<button type="button" class="btn primary" style="flex:1.4;padding:13px 0;font-size:15px;font-weight:700;border-radius:14px;" onclick="nwAction(\'start\')">▶ 开始清洁</button>'
+    + '<button type="button" class="btn" style="flex:1;padding:13px 0;font-size:14px;border-radius:14px;" onclick="nwAction(\'stop\')">⏹ 停止</button>'
+    + '<button type="button" class="btn" style="flex:1;padding:13px 0;font-size:14px;border-radius:14px;" onclick="nwAction(\'gocharge\')">🔋 回充</button></div>';
   h += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#475569;margin-top:8px">'
     + '<span>🧰 基站状态值 <b>'+(NW.station_raw!=null?NW.station_raw:'–')+'</b></span>'
     + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'mop_wash\')">🧼 洗拖布</button>'
