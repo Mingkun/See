@@ -71,6 +71,38 @@ def status(force=False):
     return out
 
 
+MODE_START_ACTIONS = {1: 4, 2: 5, 3: 6, 4: 51}   # 扫地→Start Only Sweep，拖地→Start Mop，
+                                                   # 扫拖同时→Start Sweep Mop，先扫后拖→Start Sweep Before Mopping
+ACTIONS = {'start_mode': (2, None), 'stop': (2, 2), 'gocharge': (2, 3)}
+
+
+def run_action(siid, aiid, in_list=None):
+    """执行 miot 动作（会真实触发机器人行为）。"""
+    m = xd.client()
+    payload = {'did': NARWAL_DID, 'siid': int(siid), 'aiid': int(aiid), 'in': in_list or []}
+    res = xd._request(m, '/miotspec/action', payload)
+    for item in res.get('result') or []:
+        if item.get('code') not in (0, None):
+            raise RuntimeError('动作返回错误 code=%s' % item.get('code'))
+    _invalidate()
+    return True
+
+
+def start_clean_by_mode():
+    """按当前所选模式启动清洁：扫地→a4，拖地→a5，扫拖同时→a6，先扫后拖→a51。"""
+    mode = (status().get('mode') or 3)
+    aiid = MODE_START_ACTIONS.get(int(mode), 1)
+    return run_action(2, aiid)
+
+
+def stop_working():
+    return run_action(2, 2)
+
+
+def gocharge():
+    return run_action(2, 3)
+
+
 def set_mode(value):
     """切换清扫模式（1扫地/2拖地/3扫拖同时/4先扫后拖）。下发后机器人按新模式工作。"""
     try:

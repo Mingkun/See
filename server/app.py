@@ -2034,6 +2034,31 @@ def api_xiaomi_narwal():
         return jsonify(ok=False, error=str(exc)[:200]), 500
 
 
+@app.route('/api/xiaomi/narwal/action', methods=['OPTIONS', 'POST'])
+def api_xiaomi_narwal_action():
+    """云鲸动作：start（按当前模式开始清洁）/ stop（停止）/ gocharge（回充）。会真实触发机器人。"""
+    if request.method == 'OPTIONS':
+        return _opt('POST, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    data = request.get_json(silent=True) or {}
+    act = str(data.get('action') or '').strip()
+    try:
+        import xiaomi_narwal
+        if act == 'start':
+            xiaomi_narwal.start_clean_by_mode()
+            return jsonify(ok=True, action='start')
+        if act == 'stop':
+            xiaomi_narwal.stop_working()
+            return jsonify(ok=True, action='stop')
+        if act == 'gocharge':
+            xiaomi_narwal.gocharge()
+            return jsonify(ok=True, action='gocharge')
+        return jsonify(ok=False, error='未知动作'), 400
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+
+
 @app.route('/api/xiaomi/narwal/mode', methods=['OPTIONS', 'POST'])
 def api_xiaomi_narwal_mode():
     """云鲸清扫模式切换（mode: 1扫地/2拖地/3扫拖同时/4先扫后拖）。下发后机器人按新模式工作。"""

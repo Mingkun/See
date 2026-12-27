@@ -3939,12 +3939,16 @@ function nwRender(){
     + '<span>🔋 电量 <b>'+(NW.battery!=null?NW.battery+'%':'–')+'</b></span>'
     + '<span>· 模式 <b>'+(NW.mode_name||'–')+'</b></span>'
     + '<span>· 工作状态 <b>'+(NW.work_raw!=null?NW.work_raw:'–')+'</b></span></div>';
-  h += '<div style="font-size:12px;color:#94a3b8;margin:4px 0 2px">模式选择（点击下发，机器人按新模式工作）</div><div class="plug-grid">';
+  h += '<div style="font-size:12px;color:#94a3b8;margin:4px 0 2px">模式选择（仅切换模式，不启动机器人；点开始清洁才工作）</div><div class="plug-grid">';
   [[1,'扫地'],[2,'拖地'],[3,'扫拖同时'],[4,'先扫后拖']].forEach(function(mv){
     var on = NW.mode === mv[0];
     h += '<div class="plug-sw'+(on?' on':'')+(NW_BUSY?' busy':'')+'" onclick="nwMode('+mv[0]+')">'+mv[1]+'</div>';
   });
   h += '</div>';
+  h += '<div style="display:flex;gap:6px;margin-top:8px">'
+    + '<button type="button" class="btn sm primary'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'start\')">▶ 开始清洁（当前模式）</button>'
+    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'stop\')">⏹ 停止</button>'
+    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'gocharge\')">🔋 回充</button></div>';
   var hist = NW.history || [];
   h += '<div style="font-size:12px;color:#94a3b8;margin:8px 0 2px">清扫记录（最近 '+Math.min(5,hist.length)+' 次）</div>';
   if (!hist.length) h += '<div class="hint">暂无清扫记录</div>';
@@ -3959,6 +3963,15 @@ function nwRender(){
       + '<span>'+dt+'</span><span>面积 '+area+' · '+mins+' 分钟</span><span>'+res+'</span></div>';
   });
   el.innerHTML = h;
+}
+function nwAction(act){
+  if (NW_BUSY) return;
+  if (act === 'start' && !confirm('将按当前模式（' + (NW && NW.mode_name || '–') + '）开始清洁，确定？')) return;
+  NW_BUSY = true;
+  apiFetch(API + '/xiaomi/narwal/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:act})})
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (!d || !d.ok) alert('下发失败：' + ((d&&d.error)||'')); });
+  setTimeout(function(){ NW_BUSY = false; nwLoad(); }, 3000);
 }
 function nwMode(v){
   if (NW_BUSY) return;
