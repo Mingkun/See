@@ -18,6 +18,7 @@ import datetime
 import json
 import os
 import re
+import socket
 import sqlite3
 import sys
 import time
@@ -33,6 +34,8 @@ SPEC_CACHE = ROOT + "/data/presence-specs.json"
 MANUAL_FILE = ROOT + "/data/presence-sensors.json"   # 可选：{ "sensor名或did": {"siid":2,"piid":1} }
 POLL_DEFAULT = 8
 
+
+socket.setdefaulttimeout(30)   # 米家云偶发挂起连接：无超时会卡死整条轮询循环（2026-12-27 事故）
 
 def log(msg):
     ts = datetime.datetime.now().strftime("%m-%d %H:%M:%S")
@@ -289,6 +292,7 @@ def main():
             return 0.0
 
     env_mtime = _env_mtime()
+    consec_fail = 0
     while True:
         try:
             mt = _env_mtime()
@@ -313,11 +317,19 @@ def main():
             n = poll_once(m, sensors, country, conn)
             if loop_once:
                 return 0 if n >= 0 else 1
+            consec_fail = 0
+            if not getattr(main, "_beat", 0) or time.time() - main._beat > 3600:
+                main._beat = time.time()
+                log(f"轮询正常: {n} 条/8s（心跳日志，每小时一条）")
             time.sleep(poll_sec)
         except Exception as exc:  # noqa: BLE001
             log(f"轮询出错: {type(exc).__name__}: {exc}")
+            consec_fail += 1
             if loop_once:
                 return 1
+            if consec_fail >= 40:
+                log("连续 40 次轮询失败，退出交由 systemd 重启自愈")
+                sys.exit(1)
             m = None
             env = read_env()
             if not _has_credentials(env):
