@@ -1,11 +1,11 @@
 {
-  "versionCode": 261,
-  "versionName": "3.150",
-  "md5": "ddd4e9e3a1702d4107a631fc26fbdc78",
-  "size": 2168406,
+  "versionCode": 262,
+  "versionName": "3.151",
+  "md5": "389dd5031f57165612402ca1d63ac7d5",
+  "size": 2168110,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.150.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.150.apk",
-  "note": "米家页卡片排序：云鲸移至第二位",
-  "publishedAt": 1798333577
+  "apk": "https://5130599.best/see/downloads/see-android-v3.151.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.151.apk",
+  "note": "云鲸卡移除不可用的动作按钮（动作接口未开放），保留电量/模式/清扫记录",
+  "publishedAt": 1798333942
 }
