@@ -2054,6 +2054,12 @@ def api_xiaomi_narwal_action():
         if act == 'gocharge':
             xiaomi_narwal.gocharge()
             return jsonify(ok=True, action='gocharge')
+        if act == 'mop_wash':
+            xiaomi_narwal.start_mop_wash()
+            return jsonify(ok=True, action='mop_wash')
+        if act == 'dry':
+            xiaomi_narwal.start_dry()
+            return jsonify(ok=True, action='dry')
         return jsonify(ok=False, error='未知动作'), 400
     except Exception as exc:  # noqa: BLE001
         return jsonify(ok=False, error=str(exc)[:200]), 500

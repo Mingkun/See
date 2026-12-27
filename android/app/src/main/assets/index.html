@@ -3949,6 +3949,10 @@ function nwRender(){
     + '<button type="button" class="btn sm primary'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'start\')">▶ 开始清洁（当前模式）</button>'
     + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'stop\')">⏹ 停止</button>'
     + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'gocharge\')">🔋 回充</button></div>';
+  h += '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:#475569;margin-top:8px">'
+    + '<span>🧰 基站状态值 <b>'+(NW.station_raw!=null?NW.station_raw:'–')+'</b></span>'
+    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'mop_wash\')">🧼 洗拖布</button>'
+    + '<button type="button" class="btn sm'+(NW_BUSY?' busy':'')+'" onclick="nwAction(\'dry\')">♨️ 烘干</button></div>';
   var hist = NW.history || [];
   h += '<div style="font-size:12px;color:#94a3b8;margin:8px 0 2px">清扫记录（最近 '+Math.min(5,hist.length)+' 次）</div>';
   if (!hist.length) h += '<div class="hint">暂无清扫记录</div>';
@@ -3966,7 +3970,10 @@ function nwRender(){
 }
 function nwAction(act){
   if (NW_BUSY) return;
-  if (act === 'start' && !confirm('将按当前模式（' + (NW && NW.mode_name || '–') + '）开始清洁，确定？')) return;
+  var confirmMsg = {start: '将按当前模式（' + (NW && NW.mode_name || '–') + '）开始清洁，确定？',
+                    mop_wash: '将启动基站洗拖布（会进水洗拖布），确定？',
+                    dry: '将启动基站烘干（会加热），确定？'}[act];
+  if (confirmMsg && !confirm(confirmMsg)) return;
   NW_BUSY = true;
   apiFetch(API + '/xiaomi/narwal/action', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({action:act})})
     .then(function(r){ return r.json(); })

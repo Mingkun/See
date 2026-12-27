@@ -31,7 +31,7 @@ def status(force=False):
         if not force and _CACHE['data'] is not None and time.time() - _CACHE['ts'] < 8:
             return _CACHE['data']
     m = xd.client()
-    props = [(11, 1), (11, 2), (2, 2), (2, 3), (2, 4), (9, 3)]
+    props = [(11, 1), (11, 2), (2, 2), (2, 3), (2, 4), (2, 18), (9, 3)]
     params = [{'did': NARWAL_DID, 'siid': s, 'piid': p} for s, p in props]
     out = {'ok': True, 'device': {'did': NARWAL_DID, 'name': NARWAL_NAME}}
     res = xd._request(m, '/miotspec/prop/get', {'params': params})
@@ -43,6 +43,7 @@ def status(force=False):
     out['battery'] = int(vals.get((11, 1))) if isinstance(vals.get((11, 1)), (int, float)) else None
     out['battery_state'] = vals.get((11, 2))
     out['work_raw'] = vals.get((2, 2))
+    out['station_raw'] = vals.get((2, 18))
     out['state_raw'] = vals.get((2, 3))
     mode = vals.get((2, 4))
     try:
@@ -93,6 +94,16 @@ def start_clean_by_mode():
     mode = (status().get('mode') or 3)
     aiid = MODE_START_ACTIONS.get(int(mode), 1)
     return run_action(2, aiid)
+
+
+def start_mop_wash():
+    """基站洗拖布（会真实进水洗拖布）。"""
+    return run_action(2, 19)
+
+
+def start_dry():
+    """基站烘干（会真实加热烘干拖布）。"""
+    return run_action(2, 20)
 
 
 def stop_working():

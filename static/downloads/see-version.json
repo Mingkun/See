@@ -1,11 +1,11 @@
 {
-  "versionCode": 258,
-  "versionName": "3.147",
-  "md5": "7525bf01b1d9cf59f2292916a48e236b",
-  "size": 2168050,
+  "versionCode": 259,
+  "versionName": "3.148",
+  "md5": "7c9b5e31230cf9be32067f15db212536",
+  "size": 2168246,
   "url": "https://5130599.best/see/downloads/see-android.apk",
-  "apk": "https://5130599.best/see/downloads/see-android-v3.147.apk",
-  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.147.apk",
-  "note": "云鲸卡：模式切换改为仅选模式，新增开始清洁/停止/回充按钮",
-  "publishedAt": 1798331095
+  "apk": "https://5130599.best/see/downloads/see-android-v3.148.apk",
+  "apkUrl": "https://5130599.best/see/downloads/see-android-v3.148.apk",
+  "note": "云鲸卡新增基站小节：基站状态值 + 洗拖布/烘干按钮（动作会真实启动基站）",
+  "publishedAt": 1798332991
 }
