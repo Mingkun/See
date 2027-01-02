@@ -302,6 +302,7 @@ KEY_GRACE_HOURS = 72
 # 与 gw_samples 10s 采样节奏一致；页面本身 60s 才整页刷新，10s 内的滞后不可感知）
 _GWKEYS_CACHE = {'ts': 0.0, 'days': None, 'keys': None}
 _RESTSTATS_CACHE = {'ts': 0.0, 'days': None, 'data': None}
+_ACTSTATS_CACHE = {'ts': 0.0, 'days': None, 'data': None}
 
 
 def _api_key():
@@ -1899,6 +1900,36 @@ def api_gw_plan():
     resp.headers['Access-Control-Allow-Origin'] = '*'
     resp.headers['Cache-Control'] = 'no-store'
     return resp
+
+
+@app.route('/api/activity-stats', methods=['OPTIONS', 'GET'])
+def api_activity_stats():
+    """活动统计：休息台账的空档（设备不在休息的时间段），结构同 rest-stats。"""
+    if request.method == 'OPTIONS':
+        return _opt('GET, OPTIONS')
+    if _auth_kind() is None:
+        return _deny()
+    try:
+        days = max(1, min(int(request.args.get('days', 7)), 30))
+    except Exception:  # noqa: BLE001
+        days = 7
+    now = int(time.time())
+    c = _ACTSTATS_CACHE
+    if c['data'] is not None and c['days'] == days and now - c['ts'] < 10:
+        out = dict(c['data'])
+        out['now'] = now
+        return jsonify(ok=True, **out)
+    try:
+        import sys as _sys
+        scripts = os.path.join(ROOT, 'scripts')
+        if scripts not in _sys.path:
+            _sys.path.insert(0, scripts)
+        import rest_periods
+        data = rest_periods.activity_stats(days=days)
+    except Exception as exc:  # noqa: BLE001
+        return jsonify(ok=False, error=str(exc)[:200]), 500
+    _ACTSTATS_CACHE.update(ts=time.time(), days=days, data=data)
+    return jsonify(ok=True, **data)
 
 
 @app.route('/api/rest-stats', methods=['OPTIONS', 'GET'])

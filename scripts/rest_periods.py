@@ -380,6 +380,119 @@ def stats(days: int = 7, now: int | None = None) -> dict:
     return {"now": now, "days": days, "kinds": out}
 
 
+def _merge_iv(ivs):
+    out = []
+    for s, e in sorted(ivs):
+        if out and s <= out[-1][1]:
+            if e > out[-1][1]:
+                out[-1][1] = e
+        else:
+            out.append([s, e])
+    return [(a, b) for a, b in out]
+
+
+def _complement_iv(blocks, lo, hi, min_sec=60):
+    """[lo,hi] 内不在 blocks 里的时间（休息的空档=活动）。"""
+    out = []
+    cur = lo
+    for s, e in blocks:
+        s, e = max(s, lo), min(e, hi)
+        if e <= cur:
+            continue
+        if s > cur and s - cur >= min_sec:
+            out.append((cur, s))
+        cur = max(cur, e)
+        if cur >= hi:
+            break
+    if hi - cur >= min_sec:
+        out.append((cur, hi))
+    return out
+
+
+def activity_stats(days: int = 7, now: int | None = None) -> dict:
+    """活动统计：取休息台账（rest_periods）的空档——设备不在休息的时间段。"""
+    now = int(now or time.time())
+    base = stats(days=days, now=now)
+    conn = connect()
+    try:
+        day0 = _local_day0(now)
+        frm = day0 - (days - 1) * 86400
+        rows = conn.execute(
+            "SELECT kind, start_ts, end_ts FROM rest_periods"
+            " WHERE end_ts=0 OR end_ts>=? ORDER BY start_ts", (frm,)).fetchall()
+        firsts = conn.execute(
+            "SELECT kind, MIN(start_ts) FROM rest_periods GROUP BY kind").fetchall()
+    finally:
+        conn.close()
+    first_map = {str(k): int(v) for k, v in firsts if v}
+    rest_map, away_list = {}, []
+    for k, s, e in rows:
+        k = str(k)
+        se = (int(s), int(e or now))
+        if k == 'away':
+            away_list.append(se)
+        else:
+            rest_map.setdefault(k, []).append(se)
+
+    out = {}
+    for kind, kd in (base.get('kinds') or {}).items():
+        if kind in ('away', 'last'):
+            continue
+        label = str(kd.get('label') or kind)
+        if kind == 'all':
+            label = '全员活动'
+        lo = max(frm, first_map.get(kind, frm))
+        blocks = rest_map.get(kind, [])
+        if kind == 'iphone' and away_list:
+            blocks = blocks + away_list
+        blocks = _merge_iv(blocks)
+        acts = [iv for iv in _complement_iv(blocks, lo, now) if iv[1] - iv[0] >= 60]
+
+        today_sec = today_cnt = today_longest = 0
+        total_sec = total_cnt = 0
+        buckets = [0] * days
+        day_segs = [[] for _ in range(days)]
+        for s, e in acts:
+            dur = e - s
+            total_sec += dur
+            total_cnt += 1
+            if e > day0:
+                a = max(s, day0)
+                b = e
+                today_sec += b - a
+                today_cnt += 1
+                today_longest = max(today_longest, b - a)
+            i0 = max(0, (max(s, frm) - frm) // 86400)
+            i1 = min(days - 1, (e - 1 - frm) // 86400)
+            for i in range(i0, i1 + 1):
+                b0 = frm + i * 86400
+                seg_s, seg_e = max(s, b0), min(e, b0 + 86400)
+                part = seg_e - seg_s
+                if part > 0:
+                    buckets[i] += part
+                    day_segs[i].append({"s": seg_s, "e": seg_e, "sec": part})
+        day_list = []
+        for i in range(days):
+            d = datetime.datetime.fromtimestamp(frm + i * 86400, TZ)
+            day_list.append({"d": d.strftime("%m-%d"), "sec": buckets[i], "segs": day_segs[i]})
+        recent = [{"s": s, "e": e, "sec": e - s} for s, e in reversed(acts[-8:])]
+        today_segments = []
+        for s, e in acts:
+            if e > day0:
+                a = max(s, day0)
+                today_segments.append({"s": a, "e": e, "sec": e - a, "ongoing": e >= now - 30})
+        active = bool(acts and acts[-1][1] >= now - 30)
+        out[kind] = {
+            "label": label, "active": active,
+            "since": int(acts[-1][0]) if active else 0,
+            "online": kd.get("online"), "noTraffic": kd.get("noTraffic"),
+            "today": {"sec": today_sec, "count": today_cnt, "longest": today_longest},
+            "total": {"sec": total_sec, "count": total_cnt},
+            "days": day_list, "recent": recent, "today_segments": today_segments,
+        }
+    return {"now": now, "days": days, "kinds": out}
+
+
 if __name__ == "__main__":
     import sys
     d = int(sys.argv[1]) if len(sys.argv) > 1 else 7
